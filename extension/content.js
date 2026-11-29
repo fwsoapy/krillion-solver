@@ -12,8 +12,8 @@
 // - Auto answer (off until you switch it on): on your turn it picks a random unused answer from your tier range (common
 //   tiers likelier) and types it in plain letters one key at a time, then presses Enter. A long one goes as its first 2
 //   words first, the whole answer only if those are turned down. It waits until a new question has been up 2 seconds. "Make mistakes" adds
-//   typos it fixes and, rarely, first tries an answer said earlier (never the latest ones). A prompt with no list: it
-//   guesses from the 3 closest daily prompts' lists, or from the word list on a word prompt.
+//   typos it fixes and never repeats an answer. A prompt with no list: it guesses from the 3 closest daily prompts'
+//   lists, or from the word list on a word prompt.
 // - Auto queue (off until you switch it on): clicks "Play again" when a party game ends, and "Take a seat" if the game
 //   kicked you for idling. If the room filled up meanwhile, it goes to the lobby and clicks Quick Play.
 // - Contribute answers (off until you switch it on): party answers learned while it's on, on prompts with no archive list,
@@ -799,16 +799,6 @@ async function autoAnswer(box) {
     if (box.value) await clearBox(box, still);
     answer = nextAnswer();
     if (!answer) { status(!guess ? 'No answers left.' : guess.lists.includes(null) || (guess.fit.dict && guess.fit.parsed && !WORDS) ? 'Loading a guess.' : 'No good guess.'); return; }
-    const repeats = [...used.values()].slice(0, -2); // never the answer that was just said
-    if (settings.mistakes && repeats.length && Math.random() < 0.06) { // now and then (with something to send after): try something said earlier, get turned down, move on
-      const r = plain(rand(repeats));
-      status(`Repeating "${r}" on purpose.`);
-      if (!await typeOut(box, r, still)) return;
-      pressEnter(box);
-      await sleep(900 + Math.random() * 400);
-      if (!still()) return;
-      await clearBox(box, still);
-    }
     said = typeText(answer);
     status(`${onSheet(answer) ? 'Typing' : 'Guessing'} "${said}"`);
     if (!await typeOut(box, said, still)) return;
