@@ -68,16 +68,17 @@
     check('never repeats an answer when mistakes are off', repeats === 0, `${repeats} repeats`);
     check('no filter box in the panel', !R().querySelector('input[type=search], #f'));
 
-    // 2. Mistakes on: typos get fixed, never a repeat.
+    // 2. Mistakes on: typos get fixed, rare repeats, never the answer just said.
     set('mistakes', true); set('from', 0); set('to', 5);
-    let typos = 0, mistakeRepeats = 0;
+    let typos = 0, recent = 0, deliberate = 0;
     const before = game.inputs.length;
     await round('25 turns with mistakes on', 25, tries => {
-      mistakeRepeats += tries.filter(x => x.repeat).length;
+      for (const l of tries.filter(x => x.repeat)) { deliberate++; if (l.lastTwo.map(KrMatch.norm).includes(KrMatch.norm(l.v))) recent++; }
     });
     for (let i = before + 1; i < game.inputs.length; i++) if (game.inputs[i].v.length < game.inputs[i - 1].v.length && game.inputs[i].v) typos++;
     check('typos are made and fixed', typos > 0, `${typos} backspaces`);
-    check('never repeats an answer when mistakes are on', mistakeRepeats === 0, `${mistakeRepeats} repeats`);
+    check('repeats stay rare', deliberate <= 6, `${deliberate} in 25 turns`);
+    check('never repeats the answer just said', recent === 0, `${recent} times`);
     set('mistakes', false);
 
     // 3. A new question: auto answer waits 2 seconds, then answers for the new question.
