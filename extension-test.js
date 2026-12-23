@@ -160,7 +160,8 @@
     // name, so it's crossed off too; one that isn't on the list is wrong.
     set('auto', false); turn('me');
     const saidRow = () => [...R().querySelectorAll('.said-row s')].map(s => s.textContent);
-    const fresh = KrMatch.TIERS.flatMap(t => game.sheet.tiers[t.id] || []).filter(a => !game.used.has(KrMatch.norm(a)));
+    const tried = new Set(game.log.map(l => KrMatch.norm(l.v))); // turned down in step 5: crossed off already, as auto answer typed it
+    const fresh = KrMatch.TIERS.flatMap(t => game.sheet.tiers[t.id] || []).filter(a => !game.used.has(KrMatch.norm(a)) && !tried.has(KrMatch.norm(a)));
     const enter = v => { box.value = v; box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); };
     game.rejectNext = 1; enter(fresh[0]); await wait(400);
     const row = head => [...R().querySelectorAll('.said-row')].filter(p => p.textContent.startsWith(head)).flatMap(p => [...p.querySelectorAll('s')].map(s => s.textContent));
