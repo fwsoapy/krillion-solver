@@ -6,6 +6,7 @@
 //   thewordfinder.com    used for a day krillion.run doesn't have
 //   minutecryptic.today  fills answers and gems the others are missing (its lists are cut short), or stands in for them
 // Downloads go to .cache/ and are reused; the newest 2 days are always downloaded again because the sheets can still change.
+// A day over a week old stays as the last build has it (node update.js --all builds every day again).
 // Run: node update.js. node update.js --check only checks data/: it fails when today's or a recent dive is missing.
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 const { TIERS, norm, score } = require('./match.js');
@@ -168,16 +169,29 @@ function merge(main, extra, rank) {
 const TWF_FIRST = '2026-10-28'; // thewordfinder's archive starts here
 
 // ---- Krillion's own answer sheet ----
-// krillion.io gives the full sheet (answers, tiers, aliases) for today only, so each run saves it once to
+// krillion.io gives the full sheet (answers, tiers, aliases) for today only, so the day's first run saves it to
 // official/<date>.json.gz (tracked, gzipped): { date, prompts: [{ id, t, tiers, aliases }] }; aliases are kept for later,
 // without Deep Cut's (most of the file).
+// The tiers it starts the day with are a guess: once people have played, the game moves answers between tiers and adds some.
+// So every run that day reads the sheet again, and what differs from the saved one goes to official/<date>.moves.json (small,
+// so git doesn't keep a new copy of the whole sheet each time): { prompts: [{ answer: its tier now, "" when it's gone }] }.
 // How many players typed each answer goes to official/<date>.counts.json, the top answers of each tier: { at, prompts:
 // [{ answer: players }] }. It grows all day, so later runs that day read it again every few hours.
 // Any failure leaves the day to the fan sources; the next run tries again.
 const OFFICIAL = path.join(ROOT, 'official');
-const TOP = 40, RECOUNT = 5 * 3600e3; // counts kept per tier; time between two reads
-const readOfficial = d => { const f = path.join(OFFICIAL, `${d}.json.gz`); return fs.existsSync(f) ? JSON.parse(zlib.gunzipSync(fs.readFileSync(f))).prompts : null; };
+const TOP = 40, RECOUNT = 3 * 3600e3; // counts kept per tier; time between two reads
+const readSaved = d => { const f = path.join(OFFICIAL, `${d}.json.gz`); return fs.existsSync(f) ? JSON.parse(zlib.gunzipSync(fs.readFileSync(f))).prompts : null; };
+const readMoves = d => { const f = path.join(OFFICIAL, `${d}.moves.json`); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')).prompts : null; };
 const readCounts = d => { const f = path.join(OFFICIAL, `${d}.counts.json`); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null; };
+const readOfficial = d => { const ps = readSaved(d), m = readMoves(d); return ps && m ? ps.map((p, i) => ({ ...p, tiers: withMoves(p.tiers, m[i]) })) : ps; };
+// What changed from one sheet's tiers to another's: { answer: new tier, "" for gone }; and the same changes made to a sheet.
+function movesBetween(was, now) {
+  const at = new Map(IDS.flatMap(id => was[id].map(a => [a, id]))), out = {};
+  for (const id of IDS) for (const a of now[id]) { if (at.get(a) !== id) out[a] = id; at.delete(a); }
+  for (const a of at.keys()) out[a] = '';
+  return out;
+}
+const withMoves = (tiers, moves) => Object.fromEntries(IDS.map(id => [id, [...tiers[id].filter(a => !Object.hasOwn(moves, a)), ...Object.keys(moves).filter(a => moves[a] === id)]]));
 function topCounts(tiers, counts, top = TOP) {
   return Object.fromEntries(IDS.flatMap(id => tiers[id].filter(a => Object.hasOwn(counts, a)).sort((a, b) => counts[b] - counts[a]).slice(0, top)).map(a => [a, counts[a]]));
 }
@@ -195,25 +209,33 @@ async function saveOfficial(today) {
   try {
     const { date, prompts: asked } = await live.today();
     if (date !== today && date !== addDays(today, -1)) throw new Error(`its today is ${date}, ours is ${today}`);
-    const file = path.join(OFFICIAL, `${date}.json.gz`);
-    if (!fs.existsSync(file)) {
-      const prompts = [];
-      for (const [i, p] of asked.entries()) {
-        const answers = await live.round(date, i + 1);
-        if (!answers) throw new Error(`p${i + 1}: no answers`);
-        const aliases = {};
-        for (const a of answers) if (a.aliases.length && a.tier !== 'deepcut') aliases[a.answer] = [...(aliases[a.answer] || []), ...a.aliases];
-        prompts.push({ id: p.id, t: p.text.trim(), tiers: KrLive.toTiers(answers), aliases });
-      }
+    const prompts = [], size = ps => ps.reduce((s, p) => s + IDS.reduce((n, id) => n + p.tiers[id].length, 0), 0);
+    for (const [i, p] of asked.entries()) {
+      const answers = await live.round(date, i + 1);
+      if (!answers) throw new Error(`p${i + 1}: no answers`);
+      const aliases = {};
+      for (const a of answers) if (a.aliases.length && a.tier !== 'deepcut') aliases[a.answer] = [...(aliases[a.answer] || []), ...a.aliases];
+      prompts.push({ id: p.id, t: p.text.trim(), tiers: KrLive.toTiers(answers), aliases });
+    }
+    const saved = readSaved(date);
+    let moved = 0;
+    if (!saved) {
       fs.mkdirSync(OFFICIAL, { recursive: true });
-      fs.writeFileSync(file, zlib.gzipSync(JSON.stringify({ date, prompts }), { level: 9 }));
+      fs.writeFileSync(path.join(OFFICIAL, `${date}.json.gz`), zlib.gzipSync(JSON.stringify({ date, prompts }), { level: 9 }));
       console.log(`official/${date}.json.gz: Krillion's own answer sheet saved`);
+    } else {
+      if (size(prompts) < size(saved) * 0.9) throw new Error(`it has ${size(prompts)} answers now, ${size(saved)} before; keeping the saved one`);
+      const moves = prompts.map((p, i) => movesBetween(saved[i].tiers, p.tiers)), n = moves.reduce((s, m) => s + Object.keys(m).length, 0);
+      if (JSON.stringify(moves) !== JSON.stringify(readMoves(date) || moves.map(() => ({})))) {
+        fs.writeFileSync(path.join(OFFICIAL, `${date}.moves.json`), JSON.stringify({ prompts: moves }));
+        console.log(`official/${date}.moves.json: ${n} answers changed tier, came or went since the first save`);
+        moved = n;
+      }
     }
     const had = readCounts(date);
-    if (had && Date.now() - Date.parse(had.at) < RECOUNT) return;
+    if (had && !moved && Date.now() - Date.parse(had.at) < RECOUNT) return;
     const counts = await live.counts(date);
-    const prompts = readOfficial(date).map(p => topCounts(p.tiers, counts[p.id] || {}));
-    fs.writeFileSync(path.join(OFFICIAL, `${date}.counts.json`), JSON.stringify({ at: new Date().toISOString(), prompts }));
+    fs.writeFileSync(path.join(OFFICIAL, `${date}.counts.json`), JSON.stringify({ at: new Date().toISOString(), prompts: prompts.map(p => topCounts(p.tiers, counts[p.id] || {})) }));
     console.log(`official/${date}.counts.json: most-typed counts saved`);
   } catch (e) { console.warn(`  Krillion's answer sheet: ${e.message}${readOfficial(today) ? '' : '; using the fan sources'}`); }
 }
@@ -290,12 +312,12 @@ async function main() {
   };
   const total = ps => ps.reduce((s, p) => s + IDS.reduce((n, id) => n + p.tiers[id].length, 0), 0);
   for (let d = FIRST_DAY; d <= today; d = addDays(d, 1)) {
-    const fresh = d >= addDays(today, -1);
+    const fresh = d >= addDays(today, -1), prev = previous(d), done = prev && d < addDays(today, -7) && !process.argv.includes('--all');
     let prompts = null;
-    try { prompts = await buildDay(d, fresh, freq); } catch (e) { console.warn(`  ${d}: ${e.message}`); }
+    if (!done) try { prompts = await buildDay(d, fresh, freq); } catch (e) { console.warn(`  ${d}: ${e.message}`); }
     const official = readOfficial(d);
-    const prev = previous(d);
-    if (official) prompts = await officialDay(d, freq, official, prompts, prev); // the source of truth: no fallback needed
+    if (done) prompts = prev;
+    else if (official) prompts = await officialDay(d, freq, official, prompts, prev); // the source of truth: no fallback needed
     else if (prev && (!prompts || total(prompts) < total(prev))) {
       console.warn(`  ${d}: sources gave ${prompts ? total(prompts) : 'no'} answers, the last build had ${total(prev)}; keeping the last build`);
       prompts = prev;
@@ -330,5 +352,5 @@ function check() {
   console.log(`data/ has every dive of the last week, today's (${today}) included${readOfficial(today) ? ", from Krillion's own sheet" : ''}.`);
 }
 
-module.exports = { parseMc, parseTwf, parseTwfPopular, merge, familiarity, rankWith, runPrompts, pickMain, topCounts, missingDays };
+module.exports = { parseMc, parseTwf, parseTwfPopular, merge, familiarity, rankWith, runPrompts, pickMain, topCounts, missingDays, movesBetween, withMoves };
 if (require.main === module) (process.argv.includes('--check') ? Promise.resolve().then(check) : main()).catch(e => { console.error(e); process.exit(1); });

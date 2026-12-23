@@ -41,13 +41,16 @@
     game.index = () => entries({ x: 1 }); game.site[`${game.today}/5`] = { t: day[4].t, tiers: T({ plankton: ['Common 5'] }) };
     await setPrompt(day[4].t, day[4]);
     check("today's partial list on the website is swapped for the game's", await shows('Gem 5'), chipsNow().join(', '));
-    // The website got today's whole list after this page loaded.
-    game.index = fresh => (fresh ? entries() : []); game.site[`${game.today}/6`] = { t: day[5].t, tiers: T({ krillion: ['Site Gem'] }) };
-    let had = game.asked.length;
-    await setPrompt(day[5].t, day[5]);
-    check('takes the newest list from the website, and leaves the game alone', await shows('Site Gem') && game.asked.length === had, `${chipsNow().join(', ')}; asked ${game.asked.slice(had).join()}`);
+    // The website got today's whole list after this page loaded. The game's still wins: it moves answers between tiers all day.
+    await waitFor(() => game.asked.includes('p6'), 3000); game.api = null; // p6 is here already; the game goes down
+    game.index = fresh => (fresh ? entries() : []);
+    for (const p of [6, 7]) game.site[`${game.today}/${p}`] = { t: day[p - 1].t, tiers: T({ krillion: [`Site Gem ${p}`] }) };
+    await setPrompt(day[5].t, day[5]); await wait(600);
+    check("the game's list wins over the website's", chipsNow().includes('Gem 6') && !chipsNow().includes('Site Gem 6'), chipsNow().join(', '));
+    await setPrompt(day[6].t, day[6]);
+    check("the game doesn't answer: the website's list", await shows('Site Gem 7'), chipsNow().join(', '));
     // The website's file won't load: the game's again.
-    game.site = {};
+    await setPrompt('Name a power tool'); await shows('Drill'); game.api = day; game.site = {};
     await setPrompt(day[6].t, day[6]);
     check("today's file missing from the website: the game's sheet", await shows('Gem 7'), chipsNow().join(', '));
     // Neither has it: says so, and doesn't call it a party prompt.

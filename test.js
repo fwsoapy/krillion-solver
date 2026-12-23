@@ -1,7 +1,7 @@
 // node test.js: matching, merging and parsing, then checks every data file.
 const assert = require('assert'), fs = require('fs'), path = require('path');
 const { TIERS, norm, search, tierOf } = require('./match.js');
-const { parseMc, merge, familiarity, rankWith, runPrompts, pickMain, topCounts, missingDays } = require('./update.js');
+const { parseMc, merge, familiarity, rankWith, runPrompts, pickMain, topCounts, missingDays, movesBetween, withMoves } = require('./update.js');
 const KrLive = require('./live.js');
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log('ok', name); };
@@ -117,6 +117,16 @@ ok("Krillion's live sheet: finding the call in the page's scripts", () => {
 ok('top counts: the most typed of each tier', () => {
   const tiers = { ...Object.fromEntries(TIERS.map(t => [t.id, []])), rare: ['a', 'b', 'c'], plankton: ['d'] };
   assert.deepStrictEqual(topCounts(tiers, { a: 1, b: 9, c: 5, d: 2, gone: 99 }, 2), { b: 9, c: 5, d: 2 });
+});
+
+// The game moves answers between tiers during the day; only the changes are saved again.
+ok('a changed sheet: the changes, and putting them back in', () => {
+  const T = o => ({ ...Object.fromEntries(TIERS.map(t => [t.id, []])), ...o });
+  const was = T({ plankton: ['Bush', 'Hair', '0'], schooler: ['Hedge'], deepcut: ['Lace', 'Typo'] }), now = T({ plankton: ['Hair', '0'], schooler: ['Bush', 'Hedge'], rare: ['Lace', 'New one'] });
+  const m = movesBetween(was, now), sorted = t => Object.fromEntries(Object.entries(t).map(([k, l]) => [k, [...l].sort()]));
+  assert.deepStrictEqual(m, { Lace: 'rare', 'New one': 'rare', Bush: 'schooler', Typo: '' });
+  assert.deepStrictEqual(sorted(withMoves(was, m)), sorted(now));
+  assert.deepStrictEqual(movesBetween(was, was), {});
 });
 
 // The download on the website has the extension's current code (node build.js --zip makes it).

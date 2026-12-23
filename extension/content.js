@@ -19,7 +19,7 @@
 // - Contribute answers (off until you switch it on): party answers learned while it's on, on prompts with no archive list,
 //   go to the project's collector (sw.js CONTRIBUTE_URL) at game end and every few minutes, 50 at a time, each
 //   prompt+answer once. Only prompt, answer and tier.
-// - A new daily dive the website doesn't have yet: its prompts and answers come from the game itself (live.js), today's only.
+// - Today's dive: its answers come from the game itself (live.js), and its prompts too when the website doesn't have them yet.
 // - Works in a hidden tab: waits go through the service worker, which Chrome doesn't slow down.
 (() => {
 if (globalThis.__krSolver) return;
@@ -522,14 +522,17 @@ async function pick(e) {
   entry = e; more = e.more || []; sheet = e.tiers ? buildSheet(e.tiers) : null; // an extra.json prompt's untiered answers, as in matchParty
   draw();
   if (e.tiers) return;
-  try {
-    // The website's file; today's from the game if that fails.
-    const tiers = e.live ? await liveSheet(e) : await ask({ type: 'prompt', d: e.d, p: e.p }).then(d => d.tiers, err => { if (e.d !== todayET()) throw err; return liveSheet(e); });
-    if (v === ver) { sheet = buildSheet(tiers); draw(); }
-    if (e.live && e.p < 7) liveSheet({ d: e.d, p: e.p + 1 }).catch(() => {}); // have the next one ready
-  } catch {
+  // The website's list, and for today's dive the game's own, which wins: the game moves answers between tiers during the day
+  // and the website is an hour or more behind. Whichever comes first shows meanwhile.
+  let own = false; // the game's is up
+  const show = tiers => { if (v === ver) { sheet = buildSheet(tiers); draw(); } };
+  const jobs = [];
+  if (e.live || (e.d === todayET() && !isParty())) jobs.push(liveSheet(e).then(t => { own = true; show(t); }));
+  if (!e.live) jobs.push(ask({ type: 'prompt', d: e.d, p: e.p }).then(d => { if (!own) show(d.tiers); }));
+  const got = await Promise.allSettled(jobs);
+  if (got.every(r => r.status === 'rejected')) {
     if (v === ver) { entry = null; sheet = buildSheet(null); draw(); toast('Could not load that answer list.'); }
-  }
+  } else if (own && e.p < 7) liveSheet({ d: e.d, p: e.p + 1 }).catch(() => {}); // have the next one ready
 }
 
 // ---- reading the page ----

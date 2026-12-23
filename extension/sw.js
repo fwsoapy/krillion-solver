@@ -1,7 +1,7 @@
 // Service worker: serves answer data to the panel and opens the panel from the toolbar icon.
 // Daily answers come from the website, which the update job refreshes every few hours, so new dives show up without
 // rebuilding the extension. A copy bundled with it (data/, made by ../build.js) is used for what hasn't changed since, and
-// when the website can't be reached. A day neither has yet: content.js asks the game itself (live.js).
+// when the website can't be reached. For today's dive content.js also asks the game itself (live.js).
 const SITE = 'https://fwsoapy.github.io/krillion-solver/data/';
 const INDEX_MS = 10 * 60e3, FRESH_MS = 60e3; // how long the website's prompt list is good for; the same when a prompt isn't on it
 // The collector's Apps Script web app URL (see collector/README.md). Empty: "Contribute answers" sends nothing.
