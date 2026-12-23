@@ -1,7 +1,7 @@
 // node test.js: matching, merging and parsing, then checks every data file.
 const assert = require('assert'), fs = require('fs'), path = require('path');
 const { TIERS, norm, search, tierOf } = require('./match.js');
-const { parseMc, merge, familiarity, rankWith, runPrompts, pickMain, topCounts, missingDays, movesBetween, withMoves } = require('./update.js');
+const { parseMc, merge, familiarity, rankWith, runPrompts, pickMain, topCounts, missingDays, movesBetween, withMoves, secondsToNext } = require('./update.js');
 const KrLive = require('./live.js');
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log('ok', name); };
@@ -84,6 +84,11 @@ ok('missing days are reported', () => {
   const idx = ['2026-07-16', '2026-07-18'].flatMap(d => [1, 2, 3, 4, 5, 6, 7].map(p => ({ d, p })));
   assert.deepStrictEqual(missingDays(idx, '2026-07-19'), ['2026-07-17', '2026-07-19']);
   assert.deepStrictEqual(missingDays(idx.slice(1), '2026-07-18'), ['2026-07-16', '2026-07-17']); // 6 of 7 prompts is not a day
+});
+ok('time until the next dive: midnight in New York, winter and summer', () => {
+  assert.strictEqual(secondsToNext(new Date('2026-12-24T03:37:00Z')), 83 * 60);
+  assert.strictEqual(secondsToNext(new Date('2026-12-24T05:00:00Z')), 86400);
+  assert.strictEqual(secondsToNext(new Date('2026-08-01T03:59:59Z')), 1);
 });
 
 // A cut-down copy of what krillion.io's results page gets back for one prompt.

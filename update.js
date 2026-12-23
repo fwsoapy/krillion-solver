@@ -8,6 +8,7 @@
 // Downloads go to .cache/ and are reused; the newest 2 days are always downloaded again because the sheets can still change.
 // A day over a week old stays as the last build has it (node update.js --all builds every day again).
 // Run: node update.js. node update.js --check only checks data/: it fails when today's or a recent dive is missing.
+// node update.js --next prints the seconds until the next dive starts (midnight in New York).
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 const { TIERS, norm, score } = require('./match.js');
 const KrLive = require('./live.js');
@@ -19,6 +20,10 @@ const IDS = TIERS.map(t => t.id);
 
 const addDays = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const todayET = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+function secondsToNext(now = new Date()) {
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(now), n = t => +p.find(x => x.type === t).value;
+  return 86400 - n('hour') * 3600 - n('minute') * 60 - n('second');
+}
 const diveOf = d => Math.round((Date.parse(d) - Date.parse(FIRST_DAY)) / 864e5) + 1;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -352,5 +357,6 @@ function check() {
   console.log(`data/ has every dive of the last week, today's (${today}) included${readOfficial(today) ? ", from Krillion's own sheet" : ''}.`);
 }
 
-module.exports = { parseMc, parseTwf, parseTwfPopular, merge, familiarity, rankWith, runPrompts, pickMain, topCounts, missingDays, movesBetween, withMoves };
-if (require.main === module) (process.argv.includes('--check') ? Promise.resolve().then(check) : main()).catch(e => { console.error(e); process.exit(1); });
+module.exports = { parseMc, parseTwf, parseTwfPopular, merge, familiarity, rankWith, runPrompts, pickMain, topCounts, missingDays, movesBetween, withMoves, secondsToNext };
+if (require.main === module && process.argv.includes('--next')) console.log(secondsToNext());
+else if (require.main === module) (process.argv.includes('--check') ? Promise.resolve().then(check) : main()).catch(e => { console.error(e); process.exit(1); });
