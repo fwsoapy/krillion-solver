@@ -1,9 +1,11 @@
 // node test.js: matching, merging and parsing, then checks every data file.
 const assert = require('assert'), fs = require('fs'), path = require('path');
 const { TIERS, norm, search, tierOf } = require('./match.js');
-const { parseMc, merge, familiarity, rankWith } = require('./update.js');
+const { parseMc, merge, familiarity, rankWith, runPrompts, pickMain, topCounts, missingDays } = require('./update.js');
+const KrLive = require('./live.js');
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log('ok', name); };
+const okAsync = async (name, fn) => { await fn(); n++; console.log('ok', name); };
 
 ok('norm', () => {
   assert.strictEqual(norm('  Ça Va & Rock’n’Roll! '), 'ca va and rocknroll');
@@ -63,6 +65,75 @@ ok('parseMc', () => {
   assert.deepStrictEqual(parseMc(html), [{ text: 'Name a K animal', tiers: { krillion: ['Kouprey'], plankton: ['Koala', 'Kangaroo & joey'] } }]);
 });
 
+// krillion.run answers a day it doesn't have with 200 and {"prompts":[]}. That once counted as a day and published nothing.
+ok('an empty krillion.run day counts as missing, so the next source is used', () => {
+  assert.strictEqual(runPrompts('{"prompts":[]}'), null);
+  assert.strictEqual(runPrompts('<html>'), null);
+  assert.strictEqual(runPrompts(null), null);
+  const seven = tier => Array.from({ length: 7 }, (_, i) => ({ text: `Name a thing ${i}`, tiers: { [tier]: ['x'] } }));
+  assert.strictEqual(runPrompts(JSON.stringify({ prompts: seven('rare') })).length, 7);
+  const mc = seven('rare'), twf = seven('schooler'), run = seven('plankton');
+  assert.deepStrictEqual(pickMain({ run, twf, mc }), { main: run, partial: false });
+  assert.deepStrictEqual(pickMain({ run: null, twf, mc }), { main: twf, partial: true });
+  assert.deepStrictEqual(pickMain({ run: null, twf, twfFull: true, mc }), { main: twf, partial: false });
+  assert.deepStrictEqual(pickMain({ run: null, twf: [], mc }), { main: mc, partial: true });
+  assert.strictEqual(pickMain({ run: null, twf: null, mc: mc.slice(1) }), null);
+});
+
+ok('missing days are reported', () => {
+  const idx = ['2026-07-16', '2026-07-18'].flatMap(d => [1, 2, 3, 4, 5, 6, 7].map(p => ({ d, p })));
+  assert.deepStrictEqual(missingDays(idx, '2026-07-19'), ['2026-07-17', '2026-07-19']);
+  assert.deepStrictEqual(missingDays(idx.slice(1), '2026-07-18'), ['2026-07-16', '2026-07-17']); // 6 of 7 prompts is not a day
+});
+
+// A cut-down copy of what krillion.io's results page gets back for one prompt.
+const ROUND = `2:I[845247,["/_next/static/chunks/a.js?dpl=dpl_1"],"default"]
+0:{"a":"$@1","f":"","q":"","i":false}
+1:["$","$L2",null,{"answers":[{"answer":"Giraffe's hooves","displayAnswer":"$undefined","aliases":["giraffe hoof"],"tier":"krillion","score":100,"quip":"$undefined"},{"answer":"$$$$ Sale $$$","aliases":"$undefined","tier":"deepcut","score":85},{"answer":"Hedge","aliases":["hedges"," "],"tier":"schooler","score":30}],"promptId":"p2","playerAnswer":null}]
+`;
+ok("Krillion's live sheet: parsing", () => {
+  const a = KrLive.parseRound(ROUND);
+  assert.deepStrictEqual(a, [
+    { answer: "Giraffe's hooves", tier: 'krillion', aliases: ['giraffe hoof'] },
+    { answer: '$$$ Sale $$$', tier: 'deepcut', aliases: [] }, // "$" is doubled at the start of a string
+    { answer: 'Hedge', tier: 'schooler', aliases: ['hedges'] },
+  ]);
+  assert.deepStrictEqual(Object.keys(KrLive.toTiers(a)), TIERS.map(t => t.id));
+  assert.deepStrictEqual(KrLive.toTiers(a).schooler, ['Hedge']);
+  const rare = ['Ant', 'Bee', 'Cat'].map(answer => ({ answer, tier: 'rare', aliases: [] }));
+  assert.deepStrictEqual(KrLive.toTiers(rare).rare, ['Ant', 'Bee', 'Cat']);
+  assert.deepStrictEqual(KrLive.toTiers(rare, { Cat: 9, Bee: 2, toString: 1 }).rare, ['Cat', 'Bee', 'Ant'], 'most typed first');
+  assert.strictEqual(KrLive.parseRound('0:{"a":"$@1"}\n1:null\n'), null, 'a past day answers null');
+  assert.throws(() => KrLive.parseRound(ROUND.replace('"tier":"schooler"', '"tier":"whale"')), /bad answer/);
+});
+ok("Krillion's live sheet: finding the call in the page's scripts", () => {
+  const id = '782aaac201654e596eb0a216e94530be8af5562517';
+  assert.strictEqual(KrLive.findAction(`s=(0,a.createServerReference)("60085e5c3662497692c93c2f380cfa6ff284723d36",a.callServer,void 0,a.findSourceMapURL,"getDailyResultSummary"),r=(0,a.createServerReference)("${id}",a.callServer,void 0,a.findSourceMapURL,"renderDailyAnswerRound");`), id);
+  assert.strictEqual(KrLive.findAction('nothing here'), null);
+  assert.deepStrictEqual(KrLive.chunkUrls('<script src="/_next/static/chunks/a.js?dpl=dpl_1"></script><script src="/_next/static/chunks/b.js"></script>"/_next/static/chunks/b.js"'),
+    ['/_next/static/chunks/a.js?dpl=dpl_1', '/_next/static/chunks/b.js']);
+});
+
+ok('top counts: the most typed of each tier', () => {
+  const tiers = { ...Object.fromEntries(TIERS.map(t => [t.id, []])), rare: ['a', 'b', 'c'], plankton: ['d'] };
+  assert.deepStrictEqual(topCounts(tiers, { a: 1, b: 9, c: 5, d: 2, gone: 99 }, 2), { b: 9, c: 5, d: 2 });
+});
+
+// The download on the website has the extension's current code (node build.js --zip makes it).
+ok('krillion-solver-extension.zip is up to date', () => {
+  const z = fs.readFileSync(path.join(__dirname, 'krillion-solver-extension.zip')), has = new Map();
+  for (let i = 0; z.readUInt32LE(i) === 0x04034b50;) {
+    const size = z.readUInt32LE(i + 18), n = z.readUInt16LE(i + 26), data = i + 30 + n;
+    has.set(z.toString('utf8', i + 30, data).split('/').slice(1).join('/'), require('zlib').inflateRawSync(z.subarray(data, data + size)));
+    i = data + size;
+  }
+  for (const f of ['manifest.json', 'sw.js', 'content.js', 'match.js', 'live.js']) {
+    const src = path.join(__dirname, /^(match|live)/.test(f) ? '' : 'extension', f);
+    assert(has.has(f) && has.get(f).equals(fs.readFileSync(src)), `${f} in the zip is old: run node build.js --zip`);
+  }
+  assert(!has.has('data/local.json'));
+});
+
 // Every file update.js wrote: 7 prompts a day, counts match the files, no answer in two tiers.
 const DATA = path.join(__dirname, 'data');
 if (fs.existsSync(path.join(DATA, 'index.json'))) ok('data files', () => {
@@ -70,6 +141,9 @@ if (fs.existsSync(path.join(DATA, 'index.json'))) ok('data files', () => {
   const days = new Map();
   for (const e of idx) days.set(e.d, (days.get(e.d) || 0) + 1);
   for (const [d, c] of days) assert.strictEqual(c, 7, `${d} has ${c} prompts`);
+  // No holes up to here: days that built nothing used to go unnoticed. No source has Dec 1. Newer days are left to
+  // node update.js --check, which runs after the data is published, so one lost day can't hold back the ones after it.
+  assert.deepStrictEqual(missingDays(idx, '2026-12-23').filter(d => d !== '2026-12-01'), [], 'days missing from data/');
   for (const e of idx) {
     const f = JSON.parse(fs.readFileSync(path.join(DATA, e.d, `p${e.p}.json`), 'utf8'));
     assert.strictEqual(f.t, e.t);
@@ -80,4 +154,21 @@ if (fs.existsSync(path.join(DATA, 'index.json'))) ok('data files', () => {
   }
   console.log(`   ${idx.length} prompts, ${days.size} days`);
 });
-console.log(`${n} checks passed`);
+// A new version of the game changes the call's id: the old one gets a 404, and the client looks it up again.
+okAsync("Krillion's live sheet: finds the call again after the game updates", async () => {
+  let id = '1'.repeat(42), home = 0;
+  const res = (status, body) => ({ ok: status === 200, status, text: async () => body, json: async () => JSON.parse(body) });
+  const live = KrLive.client(async (url, o = {}) => {
+    if (o.method === 'POST') return o.headers['Next-Action'] === id ? res(200, ROUND) : res(404, 'Server action not found.');
+    if (url === 'https://k/') { home++; return res(200, '<script src="/_next/static/chunks/a.js"></script><script src="/_next/static/chunks/b.js"></script>'); }
+    if (url.endsWith('a.js')) return res(200, 'nothing');
+    if (url.endsWith('b.js')) return res(200, `x("${id}",a.callServer,void 0,a.findSourceMapURL,"renderDailyAnswerRound")`);
+    return res(500, '');
+  }, 'https://k');
+  assert.strictEqual((await live.round('2026-12-23', 2)).length, 3);
+  assert.strictEqual((await live.round('2026-12-23', 3)).length, 3);
+  assert.strictEqual(home, 1, 'looked up once');
+  id = '2'.repeat(42);
+  assert.strictEqual((await live.round('2026-12-23', 4)).length, 3);
+  assert.strictEqual(home, 2, 'and once more after the update');
+}).then(() => console.log(`${n} checks passed`), e => { console.error(e); process.exit(1); });

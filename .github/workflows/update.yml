@@ -1,36 +1,69 @@
 name: Update answers
 on:
   schedule:
-    # Every 3 hours, since GitHub skips some scheduled runs. Safe to run often:
-    # update.js never lets a day go backwards and only commits when data changed.
-    # Minute 17 on purpose: GitHub drops more runs at :00.
-    - cron: '17 */3 * * *'
+    # GitHub starts these late and skips many, so it asks every hour. Safe to run often: update.js never lets a day go
+    # backwards, and only changed data is committed. Off the hour on purpose: GitHub drops more runs at :00.
+    - cron: '17 * * * *'
+    # More around midnight in New York (04:00 or 05:00 UTC), when the new dive starts. A run that's early waits for it.
+    - cron: '37,57 2-5 * * *'
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
-  update:
+  # Today's answers, live a minute or two after this starts.
+  daily:
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 130
+    concurrency: daily # one at a time; the next one waits
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }} # the newest commit, even after waiting for another run
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - uses: actions/cache@v4
         with:
           path: .cache
-          key: sources-${{ github.run_id }}
+          key: sources-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: sources-
-      - run: node update.js
-      - run: node party.js --fetch
-      - run: node test.js
-      # Classic-mode sheets from playdaily.org (Krillion's permission, max 1,200 requests/hour): 40 min is ~800 requests.
-      - run: node classic.js --minutes 40
-      - name: Commit new data
+      - name: Update and publish
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data official collector/sheet.json
-          git diff --cached --quiet || git commit -m "Update answers for $(date -u +%F)"
-          git push
+          node update.js
+          node party.js --fetch
+          node test.js
+          .github/publish.sh "Update answers for $(TZ=America/New_York date +%F)" data official collector/sheet.json
+      - name: Wait for the new dive if it starts soon, then publish it
+        if: github.event_name == 'schedule'
+        run: |
+          left=$(( $(TZ=America/New_York date -d 'tomorrow 00:00:20' +%s) - $(date +%s) ))
+          if [ "$left" -gt 6000 ]; then echo "The next dive starts in $((left / 60)) minutes."; exit 0; fi
+          echo "Waiting $((left / 60)) minutes for the next dive."; sleep "$left"
+          git pull -q --rebase --autostash
+          for i in 1 2 3 4 5; do node update.js && node update.js --check && break; sleep 60; done
+          node test.js
+          .github/publish.sh "Update answers for $(TZ=America/New_York date +%F)" data official
+      # Red when today's dive, or one from the last week, isn't in the data.
+      - run: node update.js --check
+  # Classic-mode sheets from playdaily.org (Krillion's permission, max 1,200 requests/hour): 40 min is ~800 requests.
+  classic:
+    needs: daily
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 * * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency: classic
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch, at most every 3 hours
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh api "repos/$GITHUB_REPOSITORY/commits?path=data/classic.json&per_page=1" --jq '.[0].commit.committer.date')
+          if [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 9000 ]; then echo "Fetched at $last, that's recent enough."; exit 0; fi
+          node classic.js --minutes 40
+          .github/publish.sh "Update classic answers" data/classic.json

@@ -3,6 +3,7 @@
 # copies made by build.js
 extension/data/
 extension/match.js
+extension/live.js
 # local editor settings
 .claude/
 # half-built data while update.js runs

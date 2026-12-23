@@ -19,11 +19,12 @@
 // - Contribute answers (off until you switch it on): party answers learned while it's on, on prompts with no archive list,
 //   go to the project's collector (sw.js CONTRIBUTE_URL) at game end and every few minutes, 50 at a time, each
 //   prompt+answer once. Only prompt, answer and tier.
+// - A new daily dive the website doesn't have yet: its prompts and answers come from the game itself (live.js), today's only.
 // - Works in a hidden tab: waits go through the service worker, which Chrome doesn't slow down.
 (() => {
 if (globalThis.__krSolver) return;
 globalThis.__krSolver = true;
-const { TIERS, norm, promptKey, search } = KrMatch;
+const { TIERS, norm, promptKey, score, search } = KrMatch;
 const LOW_TO_HIGH = [...TIERS].reverse();                 // Plankton first: the order of the range pickers
 const SURE = 0.75;                                       // match score needed to pick an archive prompt by itself
 const FIRST = 20;                                        // answers shown per tier, and added by each "Show more"
@@ -33,6 +34,7 @@ const READ_MS = 2000;                                    // a new question stays
 const ICON = id => `https://krillion.io/tiers/${id}.png`;
 
 let INDEX = null, promptText = '', entry = null, sheet = null, ver = 0;
+let looking = false;                                     // asking the website and the game about a prompt the list lacks
 let closed = false, collapsed = false, opened = false, busy = false, archived = false; // archived: this prompt matched an archive prompt
 let used = new Map();                                    // norm(answer) -> answer as said
 let mine = { k: '', t: 0 };                              // your last answer sent in party: auto answer skips it a few seconds, until its bubble shows
@@ -408,12 +410,60 @@ function matchParty() {
 // “-gram”" isn't "ending in “-ism”"), except in the daily dive, which always shows one of today's prompts, so there a
 // close match among today's is it.
 const same = (e, p) => [e.t, e.a].some(t => t && promptKey(t) === promptKey(p));
+const todayET = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
 function archiveMatch(p) {
-  const hit = INDEX.find(e => same(e, p));
+  // Asked on several days: today's sheet in the daily dive, else the newest whole one (e.x: a partial list).
+  const hits = INDEX.filter(e => same(e, p)), today = todayET();
+  const hit = (!isParty() && hits.find(e => e.d === today)) || hits.filter(e => !e.x).pop() || hits.pop();
   if (hit || isParty()) return hit || null;
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
   const near = search(INDEX.filter(e => e.d === today), p, 1)[0];
   return near && near.s >= SURE ? near.e : null;
+}
+// Outside Puffer Party, a prompt the list lacks or any prompt while the list has no (whole) sheet for today: get the
+// website's newest list, and if today isn't there either, today's prompts from the game itself. entry.live: its answers
+// come from the game too.
+const needToday = hit => !INDEX.some(e => e.d === todayET()) || !hit || (hit.x && hit.d === todayET());
+const live = KrLive.client((url, o) => fetch(url, { ...o, signal: AbortSignal.timeout(30000) }), location.origin);
+let liveDay = null, liveAt = 0; // today's prompts from the game, and when they were asked for
+const sheets = new Map();       // "date/p" -> its tiers from the game (a promise)
+let counts = null;              // { d, at, r }: how many players typed each of a day's answers (r a promise, {} if that fails). Slow ones aren't waited for.
+function liveCounts(d) {
+  if (!counts || counts.d !== d || Date.now() - counts.at > 10 * 60e3) counts = { d, at: Date.now(), r: live.counts(d).catch(() => { counts = null; return {}; }) };
+  return counts.r;
+}
+function useIndex(idx) { INDEX = idx; POOL = INDEX.concat(EXTRA); closeFor = { p: null, r: [] }; }
+async function liveToday() {
+  if (!liveDay || (liveDay[0].d !== todayET() && Date.now() - liveAt > 60e3)) {
+    liveAt = Date.now();
+    const { date, prompts } = await live.today();
+    liveDay = prompts.map((p, i) => ({ d: date, p: i + 1, t: p.text, live: true }));
+  }
+  return liveDay;
+}
+function liveSheet(e) {
+  const k = `${e.d}/${e.p}`;
+  if (!sheets.has(k)) {
+    sheets.set(k, Promise.all([live.round(e.d, e.p), Promise.race([liveCounts(e.d), new Promise(r => setTimeout(r, 4000, {}))])]).then(([a, c]) => { if (!a) throw new Error('no sheet'); return KrLive.toTiers(a, c[`p${e.p}`]); }));
+    sheets.get(k).catch(() => sheets.delete(k));
+  }
+  return sheets.get(k);
+}
+async function lookUp(text) {
+  const v = ver, here = () => v === ver && promptText === text;
+  looking = true;
+  let hit = null;
+  try {
+    const idx = await ask({ type: 'index', fresh: true });
+    if (idx && idx.length) useIndex(idx);
+    if (here()) hit = archiveMatch(text);
+  } catch {}
+  if (here() && needToday(hit)) try {
+    const e = (await liveToday()).map(e => ({ e, s: score(text, e.t) })).sort((a, b) => b.s - a.s)[0];
+    if (e.s >= SURE) hit = e.e;
+  } catch {}
+  if (!here()) return;
+  looking = false;
+  if (hit) { archived = true; pick(hit); } else noList();
 }
 
 // ---- drawing ----
@@ -423,7 +473,7 @@ function draw() {
   panel.hidden = !promptText && !opened; // opens by itself once a prompt is on screen
   if (was && !panel.hidden) place(settings.pos); // its width is known now
   if (!promptText) { body.innerHTML = '<p class="msg">Waiting for a prompt.</p>'; return; }
-  if (!INDEX || !sheet) { body.innerHTML = `<p class="q">${esc(promptText)}</p><p class="msg">Loading answers…</p>`; return; }
+  if (!INDEX || !sheet || looking) { body.innerHTML = `<p class="q">${esc(promptText)}</p><p class="msg">Loading answers…</p>`; return; }
 
   const gems = sheet.tiers.krillion;
   const said = [...used.values()];
@@ -431,7 +481,7 @@ function draw() {
   const near = !entry && !party ? closePrompts(promptText) : [];
   const wrong = [...Object.keys(bad), ...[...told].filter(k => !bad[k])], left = more.filter(a => !gone(norm(a)) && !inTiers(a));
   body.innerHTML = `
-    <div><p class="q">${esc(promptText)}</p>${entry ? '' : `<p class="meta">${party ? 'Party prompt.' : total ? 'Party-only prompt.' : 'Party-only prompt. Nothing saved yet.'}</p>`}</div>
+    <div><p class="q">${esc(promptText)}</p>${entry ? '' : `<p class="meta">${party ? 'Party prompt.' : !isParty() ? 'No answer list for this prompt yet.' : total ? 'Party-only prompt.' : 'Party-only prompt. Nothing saved yet.'}</p>`}</div>
     ${near.length ? `<div class="sug"><p class="meta">Close daily prompts:</p>${near.map((m, i) => `<button type="button" data-near="${i}">${esc(m.e.t)}</button>`).join('')}</div>` : ''}
     ${entry || gems.length ? `<div class="gem"><img src="${ICON('krillion')}" alt=""><div>
       <small>One in a Krillion, 100 pts</small>
@@ -473,8 +523,10 @@ async function pick(e) {
   draw();
   if (e.tiers) return;
   try {
-    const d = await ask({ type: 'prompt', d: e.d, p: e.p });
-    if (v === ver) { sheet = buildSheet(d.tiers); draw(); }
+    // The website's file; today's from the game if that fails.
+    const tiers = e.live ? await liveSheet(e) : await ask({ type: 'prompt', d: e.d, p: e.p }).then(d => d.tiers, err => { if (e.d !== todayET()) throw err; return liveSheet(e); });
+    if (v === ver) { sheet = buildSheet(tiers); draw(); }
+    if (e.live && e.p < 7) liveSheet({ d: e.d, p: e.p + 1 }).catch(() => {}); // have the next one ready
   } catch {
     if (v === ver) { entry = null; sheet = buildSheet(null); draw(); toast('Could not load that answer list.'); }
   }
@@ -505,6 +557,13 @@ function autocorrected(said, k) {
   if (!used.has(s.k)) used.set(s.k, s.v);
   return s.k;
 }
+// No daily list for the prompt on screen: what you've seen accepted before, then party.json's and extra.json's answers.
+function noList() {
+  archived = false; entry = null; sheet = buildSheet(null);
+  if (PARTY) matchParty(); else loadParty();
+  if (!TIERS.some(t => sheet.tiers[t.id].length)) loadGuess(); // nothing saved: have a guess list ready for your turn
+  draw();
+}
 function scan() {
   const text = readPrompt();
   let changed = false;
@@ -514,12 +573,11 @@ function scan() {
     stale = new WeakMap(); settle();
     for (const el of document.querySelectorAll('.pf-say')) stale.set(el, el.textContent.trim());
     const best = archiveMatch(text);
-    archived = !!best;
-    if (archived) pick(best);
+    archived = !!best; looking = false;
+    if (isParty() ? best : !needToday(best)) pick(best);
     else {
-      ver++; entry = null; sheet = buildSheet(null); changed = true;
-      if (PARTY) matchParty(); else loadParty();
-      if (!TIERS.some(t => sheet.tiers[t.id].length)) loadGuess(); // nothing saved: have a guess list ready for your turn
+      ver++; entry = null; sheet = null; changed = true;
+      if (isParty()) noList(); else lookUp(text);
     }
   }
   if (promptText) for (const el of document.querySelectorAll('.pf-say.ok, .pf-say.rest')) {
@@ -941,7 +999,7 @@ function tick() {
   const left = gameInput();
   if (left && left.value && left.value === typed.v && typed.p !== readPrompt()) {
     pending = null;
-    return run(() => clearBox(left));
+    return run(() => clearBox(left, () => left.value === typed.v)); // you start typing meanwhile: it stops
   }
   if (!settings.auto) return;
   if (box) {
@@ -995,7 +1053,7 @@ Promise.resolve().then(() => chrome.storage.local.get(['settings', 'learned', 'o
   showSettings();
   place(settings.pos);
   return Promise.all([ask({ type: 'index' }), ask({ type: 'extra' }).catch(() => [])]);
-}).then(([idx, ex]) => { INDEX = idx; EXTRA = ex || []; POOL = INDEX.concat(EXTRA); scan(); draw(); }, () => {
+}).then(([idx, ex]) => { EXTRA = ex || []; useIndex(idx || []); scan(); draw(); }, () => {
   body.innerHTML = '<p class="msg">Could not load the answer archive. Reload the extension.</p>';
 });
 // Test mode exists only in a local build: data/local.json (build.js writes it when .cache/local-test-mode exists).

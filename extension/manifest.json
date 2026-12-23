@@ -1,13 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Krillion Solver",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Reads the prompt on Krillion (daily dive and Puffer Party) and lists every answer by tier, minus the ones already said.",
   "permissions": ["scripting", "storage"],
   "host_permissions": [
     "https://krillion.io/*",
     "https://*.krillion.io/*",
-    "https://krillion.run/data/*",
     "https://fwsoapy.github.io/*",
     "https://script.google.com/*",
     "https://script.googleusercontent.com/*"
@@ -21,7 +20,7 @@
   "content_scripts": [
     {
       "matches": ["https://krillion.io/*", "https://*.krillion.io/*"],
-      "js": ["match.js", "content.js"],
+      "js": ["match.js", "live.js", "content.js"],
       "run_at": "document_idle"
     }
   ]

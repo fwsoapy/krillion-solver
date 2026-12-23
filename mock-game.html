@@ -32,10 +32,29 @@
         // wwait, not setTimeout: a hidden tab's timers get slowed to a minute, and the real service worker isn't.
         if (msg.type === 'contribute') { game.posts.push(JSON.parse(JSON.stringify(msg.items))); wwait(50).then(() => cb(game.postFail ? { error: 'down' } : { data: true })); return; }
         const url = msg.type === 'index' ? 'data/index.json' : msg.type === 'words' ? 'extension/data/words.txt' : `data/${msg.d}/p${msg.p}.json`;
-        fetch(url).then(r => msg.type === 'words' ? r.text() : r.json()).then(data => cb({ data }), e => cb({ error: String(e) }));
+        if (msg.type === 'prompt' && msg.d >= game.today) { const f = game.site[`${msg.d}/${msg.p}`]; cb(f ? { data: f } : { error: 'HTTP 404' }); return; }
+        fetch(url).then(r => msg.type === 'words' ? r.text() : r.json()).then(data => cb({ data: msg.type === 'index' ? data.filter(e => e.d < game.today).concat(game.index(!!msg.fresh)) : data }), e => cb({ error: String(e) }));
       },
     },
     storage: { local: { get: async () => JSON.parse(JSON.stringify(store)), set: async o => Object.assign(store, o) } },
+  };
+
+  // Today's dive (?daily): the website's part of it is game.index(fresh) and game.site; the game's own is game.api, answered
+  // below like krillion.io does. The real days in data/ from today on are left out, so today is always the mock's own.
+  const realFetch = window.fetch.bind(window), reply = (status, body) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
+  window.fetch = async (url, o = {}) => {
+    const path = String(url).replace(location.origin, '');
+    if (path === '/api/today') { game.asked.push('today'); return game.api ? reply(200, { date: game.today, prompts: game.api.map((p, i) => ({ id: `p${i + 1}`, text: p.t })) }) : reply(500, 'down'); }
+    if (path === `/api/answer-popularity?date=${game.today}`) return game.counts ? reply(200, { date: game.today, asOf: '', prompts: game.counts }) : reply(500, 'down');
+    if (path === '/' && o.method === 'POST') {
+      const [d, id] = JSON.parse(o.body), p = game.api && game.api[id.slice(1) - 1];
+      game.asked.push(id);
+      return o.headers['Next-Action'] !== 'a'.repeat(42) ? reply(404, 'Server action not found.') : reply(200, d === game.today && p
+        ? `0:{"a":"$@1"}\n1:${JSON.stringify(['$', '$L2', null, { answers: Object.entries(p.tiers).flatMap(([tier, l]) => l.map(answer => ({ answer, aliases: '$undefined', tier }))) }])}\n` : '0:{"a":"$@1"}\n1:null\n');
+    }
+    if (path === '/') return reply(200, '<script src="/_next/static/chunks/app.js"><\/script>');
+    if (path === '/_next/static/chunks/app.js') return reply(200, `r=(0,a.createServerReference)("${'a'.repeat(42)}",a.callServer,void 0,a.findSourceMapURL,"renderDailyAnswerRound")`);
+    return realFetch(url, o);
   };
 
   document.write(daily
@@ -56,7 +75,8 @@
 
   // ---- the game's side ----
   const box = document.querySelector('input.ds-input');
-  window.game = { sheet: null, used: new Set(), said: [], log: [], rejectNext: 0, inputs: [], clicks: [], posts: [], postFail: false, full: false, went: [] };
+  window.game = { sheet: null, used: new Set(), said: [], log: [], rejectNext: 0, inputs: [], clicks: [], posts: [], postFail: false, full: false, went: [],
+    today: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date()), index: () => [], site: {}, api: null, counts: null, asked: [] };
   box.addEventListener('input', () => game.inputs.push({ t: performance.now(), v: box.value }));
   document.querySelectorAll('.ds-next-btn, .ds-begin-btn, .lobby button').forEach(b => b.addEventListener('click', () => game.clicks.push({ t: performance.now(), text: b.textContent })));
   // Kicked for idling: your seat and the answer box go, a name box and Take a seat show. message false: the lobby's
@@ -111,10 +131,10 @@
     });
   }
   // A new question: its answer sheet is what the server judges against.
-  window.setPrompt = async text => {
+  window.setPrompt = async (text, sheet) => {
     const idx = window.__idx || (window.__idx = await (await fetch('data/index.json')).json());
     const e = idx.find(x => x.t === text);
-    game.sheet = e ? await (await fetch(`data/${e.d}/p${e.p}.json`)).json() : { tiers: {} };
+    game.sheet = sheet || (e ? await (await fetch(`data/${e.d}/p${e.p}.json`)).json() : { tiers: {} });
     game.used = new Set(); game.said = []; game.accept = null;
     document.querySelector('.prompt').textContent = text;
     game.promptAt = performance.now();
@@ -123,6 +143,7 @@
   window.setPrompt('Name a power tool');
 </script>
 <script src="match.js"></script>
+<script src="live.js"></script>
 <script src="extension/content.js"></script>
 <pre id="results"></pre>
 <script>if (location.search.includes('test')) document.write('<script src="extension-test.js"><\/script>');</script>

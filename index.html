@@ -21,7 +21,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=VT323&display=swap" rel="stylesheet">
 <style>
-/* Hallmark · theme: Krillion's own palette (by request) · genre: playful · shape: app screen · posture: committed · nav: wordmark only · footer: source credits · hero: search field · signature: the gem surfacing in gold */
+/* Hallmark · theme: Krillion's own palette (by request) · genre: playful · shape: app screen · posture: committed · nav: wordmark, three links, a sticky dive bar on answers · footer: source credits · hero: search field · signature: the gem surfacing in gold */
 /* Hallmark · critique: one search field, one result; the gem is the loud thing, every tier below it stays quiet chips in its own color */
 :root {
   --abyss: #050a14; --deep: #0a1426; --shallow: #101d33; --line: #1b2c47; --line-hi: #2c4168;
@@ -60,6 +60,10 @@ img.px { image-rendering: pixelated; }
 .brand img { width: 44px; height: 44px; }
 .brand b { font: 400 34px/1 var(--pixel); letter-spacing: .02em; }
 .brand span { color: var(--krillion); }
+.nav { display: flex; gap: 4px; margin-right: -12px; }
+.nav a { padding: 8px 12px; border-radius: var(--r-1); color: var(--drift); text-decoration: none; font: 400 22px/1.1 var(--pixel); transition: background-color .15s ease, color .15s ease; }
+.nav a:hover { background: var(--shallow); color: var(--foam); }
+.nav a[aria-current] { color: var(--foam); box-shadow: inset 0 -2px 0 var(--pink); }
 
 /* search */
 .find { padding: 36px 0 20px; }
@@ -103,25 +107,75 @@ img.px { image-rendering: pixelated; }
 .list li small { color: var(--drift); font-size: 14px; white-space: nowrap; }
 .list .none { cursor: default; color: var(--drift); }
 
-/* latest dive */
-.latest h2, .tier h2, .check label { font: 400 26px/1 var(--pixel); margin: 0; }
-.latest h2 { margin: 20px 0 12px; color: var(--drift); }
+/* on an answer page the search box stays, its headline goes */
+body:not([data-view="home"]) .find { padding: 8px 0 12px; }
+body:not([data-view="home"]) .find h1, body:not([data-view="home"]) .find > p:not(.heard) { display: none; }
+body:not([data-view="home"]) .heard:empty { display: none; }
+
+/* one dive's prompts */
+.tier h2, .check label { font: 400 26px/1 var(--pixel); margin: 0; }
+.day { display: flex; align-items: center; gap: 12px; margin: 16px 0 16px; flex-wrap: wrap; }
+.day h2 { font: 400 32px/1 var(--pixel); margin: 0; }
+.day p { margin: 4px 0 0; color: var(--drift); font-size: 15px; }
+.day > div { min-width: 0; }
+.day .steps { display: flex; gap: 8px; margin-left: auto; }
+.step {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 4px 16px 8px; border-radius: var(--r-1); white-space: nowrap;
+  font: 400 22px/1.1 var(--pixel); color: var(--foam); text-decoration: none; background: var(--deep); border: 1px solid var(--line-hi);
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.step:hover { background: var(--shallow); border-color: var(--drift); }
+.step:active { background: var(--line); }
+.step.go { background: var(--pink); border-color: var(--pink); color: var(--abyss); }
+.step.go:hover { background: var(--foam); border-color: var(--foam); }
+.step[aria-disabled] { opacity: .4; pointer-events: none; }
+.note { margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--line-hi); border-radius: var(--r-1); background: var(--deep); color: var(--drift); font-size: 15px; }
 .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
 .pick {
-  text-align: left; padding: 16px 16px; background: var(--deep); border: 1px solid var(--line); border-radius: var(--r-2); cursor: pointer;
+  text-align: left; padding: 16px 16px; color: var(--foam); text-decoration: none; align-content: start; background: var(--deep); border: 1px solid var(--line); border-radius: var(--r-2); cursor: pointer;
   display: grid; gap: 4px; transition: border-color .15s ease, background-color .15s ease;
 }
 .pick:hover { border-color: var(--line-hi); background: var(--shallow); }
 .pick:active { background: var(--line); }
-.pick small { color: var(--drift); font-size: 14px; }
+.pick small { color: var(--drift); font-size: 14px; overflow-wrap: anywhere; }
+.pick i { font: 400 20px/1 var(--pixel); color: var(--pink); }
+
+/* every dive */
+.dives h2, .ext h2 { font: 400 40px/1 var(--pixel); margin: 20px 0 8px; }
+.dives h3, .ext h3 { font: 400 26px/1 var(--pixel); margin: 28px 0 12px; color: var(--drift); }
+.dives ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.dives li a { display: grid; gap: 2px; padding: 8px 12px; background: var(--deep); border: 1px solid var(--line); border-radius: var(--r-1); color: var(--foam); text-decoration: none; transition: border-color .15s ease, background-color .15s ease; }
+.dives li a:hover { border-color: var(--line-hi); background: var(--shallow); }
+.dives li b { font: 400 24px/1 var(--pixel); }
+.dives li small { color: var(--drift); font-size: 14px; }
+.ext { max-width: 70ch; padding-bottom: 40px; }
+.ext p { color: var(--drift); }
+.ext li { margin: 8px 0; }
+.ext code { padding: 2px 6px; background: var(--deep); border: 1px solid var(--line); border-radius: var(--r-1); font-size: 15px; }
+
+/* the dive bar: where you are and the way to the next prompt */
+.dive { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 12px; padding: 12px 0; background: var(--deep); box-shadow: 0 0 0 100vmax var(--deep); clip-path: inset(0 -100vmax -1px); border-bottom: 1px solid var(--line); }
+.dive .when { color: var(--foam); text-decoration: none; font: 400 24px/1 var(--pixel); }
+.dive .when:hover { text-decoration: underline; text-underline-offset: 4px; }
+.dive .when small { display: block; margin-top: 2px; color: var(--drift); font: 14px/1.3 var(--body); }
+.tabs { display: flex; gap: 4px; margin-left: auto; }
+.tabs a { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-1); border: 1px solid var(--line); background: var(--abyss); color: var(--drift); text-decoration: none; font: 400 24px/1 var(--pixel); transition: border-color .15s ease, color .15s ease; }
+.tabs a:hover { border-color: var(--drift); color: var(--foam); }
+.tabs a[aria-current] { border-color: var(--pink); color: var(--foam); box-shadow: inset 0 -3px 0 var(--pink); }
+.upnext { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 8px; padding: 16px 20px; border: 1px solid var(--line-hi); border-radius: var(--r-2); background: var(--deep); color: var(--foam); text-decoration: none; transition: border-color .15s ease, background-color .15s ease; }
+.upnext:hover { border-color: var(--pink); background: var(--shallow); }
+.upnext small { display: block; color: var(--drift); font-size: 14px; }
+.upnext b { font: 400 28px/1.05 var(--pixel); }
+.upnext span:last-child { font: 400 40px/1 var(--pixel); color: var(--pink); }
 
 /* result */
-.result { padding: 12px 0 40px; }
-.head { padding: 20px 0 20px; border-top: 1px solid var(--line); }
+.result { padding: 0 0 40px; }
+.head { padding: 24px 0 20px; }
+.head h2:focus { outline: none; }
 .head h2 { font: 400 clamp(36px, 6vw, 56px)/1 var(--pixel); margin: 0; overflow-wrap: break-word; min-width: 0; }
 .head p { margin: 8px 0 0; color: var(--drift); font-size: 15px; }
 .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 32px; align-items: start; }
-.rail { position: sticky; top: 16px; display: grid; gap: 8px; }
+.rail { position: sticky; top: 88px; display: grid; gap: 8px; }
 .rail a {
   display: grid; grid-template-columns: 36px 1fr; align-items: center; gap: 12px; padding: 8px 12px; border-radius: var(--r-1);
   color: var(--foam); text-decoration: none; border: 1px solid transparent; transition: background-color .15s ease, border-color .15s ease;
@@ -164,7 +218,8 @@ img.px { image-rendering: pixelated; }
 .check p { margin: 0; min-height: 1.5em; color: var(--drift); font-size: 15px; }
 .check p b { color: var(--t, var(--foam)); }
 
-.tier { padding: 20px 0 24px; border-top: 1px solid var(--line); scroll-margin-top: 12px; }
+.tier { padding: 20px 0 24px; border-top: 1px solid var(--line); scroll-margin-top: 76px; }
+.gem { scroll-margin-top: 88px; }
 .tier header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .tier header img { width: 48px; height: 48px; }
 .tier h2 { color: var(--t); font-size: 32px; }
@@ -200,25 +255,45 @@ footer a { color: var(--foam); }
 
 @media (max-width: 820px) {
   .layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .rail { position: static; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 20px; }
-  .rail a { grid-template-columns: 28px minmax(0, 1fr); gap: 8px; padding: 8px; }
-  .rail a img { width: 28px; height: 28px; grid-row: span 2; }
-  .rail a span { font-size: 13px; line-height: 1.2; }
+  .head { padding: 16px 0 12px; }
+  .rail { position: static; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin-bottom: 12px; }
+  .rail a { grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: 4px; padding: 4px 0; }
+  .rail a img { width: 32px; height: 32px; }
+  .rail a span { font-size: 12px; line-height: 1.15; text-align: center; }
   .gem { grid-template-columns: minmax(0, 1fr); padding: 20px; }
   .gem img { width: 64px; height: 64px; }
+  .dive { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; padding: 8px 0; }
+  .dive .step { padding-inline: 12px; font-size: 20px; }
+  .dive .when { font-size: 20px; }
+  .tabs { order: 9; grid-column: 1 / -1; margin: 0; }
+  .tabs a { flex: 1; width: auto; height: 40px; }
+  .dive .back span { display: none; }
+  .tier, .gem { scroll-margin-top: 116px; }
+}
+@media (max-width: 480px) {
+  .top { padding-top: 16px; }
+  .nav { margin: 0 -8px; }
+  .nav a { padding: 8px; }
+  .day .steps { margin-left: 0; width: 100%; }
+  .day .step { flex: 1; }
 }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="top">
-    <a class="brand" href="./"><img class="px" src="tiers/krillion.png" alt=""><b>Krillion <span>Solver</span></b></a>
+    <a class="brand" href="#today"><img class="px" src="tiers/krillion.png" alt=""><b>Krillion <span>Solver</span></b></a>
+    <nav class="nav" aria-label="Site">
+      <a href="#today" data-nav="home">Today</a>
+      <a href="#dives" data-nav="dives">All dives</a>
+      <a href="#extension" data-nav="extension">Extension</a>
+    </nav>
   </header>
 
   <main>
     <section class="find">
       <h1>What’s the prompt?</h1>
-      <p>Type it and get every accepted answer, from the 100-point gem down to Plankton. Click any answer to copy it.</p>
+      <p>Type it, say it, or pick one of today’s below. Click any answer to copy it.</p>
       <div class="combo">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></g></svg>
         <input id="q" type="text" role="combobox" aria-expanded="false" aria-controls="list" aria-autocomplete="list"
@@ -231,17 +306,38 @@ footer a { color: var(--foam); }
       <p id="heard" class="heard" aria-live="polite"></p>
     </section>
 
-    <section id="latest" class="latest" hidden>
-      <h2>Today’s prompts</h2>
+    <section id="home" class="home" hidden>
+      <div class="day">
+        <div><h2 id="dayName"></h2><p id="dayInfo"></p></div>
+        <div class="steps"><a id="dayBack" class="step">‹ Previous dive</a><a id="dayNext" class="step">Next dive ›</a></div>
+      </div>
+      <p id="late" class="note" role="status" hidden></p>
       <div id="picks" class="picks"></div>
     </section>
 
-    <section id="result" class="result" hidden aria-live="polite"></section>
+    <section id="result" class="result" hidden></section>
+
+    <section id="dives" class="dives" hidden></section>
+
+    <section id="extension" class="ext" hidden>
+      <h2>The extension</h2>
+      <p>A Chrome extension that reads the prompt off your screen on krillion.io, in the daily dive and in Puffer Party, and lists the answers right there. It gets new dives by itself.</p>
+      <a class="step go" href="krillion-solver-extension.zip" download>Download the extension</a>
+      <h3>Install it</h3>
+      <ol>
+        <li>Unzip the download. You get a folder called <code>krillion-solver-extension</code>. Keep it somewhere it can stay.</li>
+        <li>Open <code>chrome://extensions</code> and switch on Developer mode, top right.</li>
+        <li>Click Load unpacked and pick the folder.</li>
+        <li>Open or reload krillion.io. The panel shows up with the first prompt.</li>
+      </ol>
+      <h3>Update it</h3>
+      <p>Unzip the new download over the old folder, click the reload arrow on the extension’s card, then reload krillion.io.</p>
+    </section>
     <noscript><p class="status">The solver needs JavaScript to search the answers.</p></noscript>
   </main>
 
   <footer>
-    <p>Answer sheets come from <a href="https://krillion.run/answers/archive/">krillion.run</a>, with missing answers filled in from <a href="https://minutecryptic.today/krillion-answers">minutecryptic.today</a> and <a href="https://www.thewordfinder.com/misc-solvers/krillion-answers/">The Word Finder</a>.</p>
+    <p>New dives use Krillion’s own answer sheet. Older ones come from <a href="https://krillion.run/answers/archive/">krillion.run</a>, <a href="https://minutecryptic.today/krillion-answers">minutecryptic.today</a> and <a href="https://www.thewordfinder.com/misc-solvers/krillion-answers/">The Word Finder</a>.</p>
     <p>A fan-made helper, not affiliated with <a href="https://krillion.io">Krillion</a>. Tier art and colors belong to the game.</p>
   </footer>
 </div>
@@ -249,13 +345,20 @@ footer a { color: var(--foam); }
 
 <script src="match.js"></script>
 <script>
-const { TIERS, norm, search, tierOf } = KrMatch;
+const { TIERS, norm, promptKey, search, tierOf } = KrMatch;
 const $ = id => document.getElementById(id);
-const q = $('q'), list = $('list'), result = $('result'), latest = $('latest');
+const q = $('q'), list = $('list'), result = $('result');
 const PAGE = 20;        // answers shown per tier, and added by each "Show more"
-let INDEX = [], matches = [], active = -1, current = null, filterTimer = 0;
+const TITLE = document.title;
+let INDEX = [], DAYS = [], last = ''; // every prompt; the dates that have answers, oldest first; the newest
+let matches = [], active = -1, current = null, filterTimer = 0;
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const todayET = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date()); // the game's day
+const dateText = (d, opts) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', ...opts });
+const shortDate = d => dateText(d, { month: 'short', day: 'numeric' });
+const diveOf = d => Math.round((Date.parse(d) - Date.parse('2026-07-16')) / 864e5) + 1;
+const promptAt = (d, p) => INDEX.find(e => e.d === d && e.p === p);
 const icon = (t, size) => `<img class="px" src="tiers/${t.id}.png" alt="" width="${size}" height="${size}">`;
 
 // ---- prompt search (combobox) ----
@@ -265,7 +368,7 @@ function showList() {
   matches = search(INDEX, text);
   active = matches.length ? 0 : -1;
   list.innerHTML = matches.length
-    ? matches.map((m, i) => `<li role="option" id="opt${i}" aria-selected="${i === active}" data-i="${i}"><span>${esc(m.e.t)}</span></li>`).join('')
+    ? matches.map((m, i) => `<li role="option" id="opt${i}" aria-selected="${i === active}" data-i="${i}"><span>${esc(m.e.t)}</span><small>${m.e.d === todayET() ? 'Today' : `#${m.e.n}, ${shortDate(m.e.d)}`}</small></li>`).join('')
     : '<li class="none" role="option" aria-disabled="true">No prompt like that in the archive yet. Try fewer words.</li>';
   list.hidden = false;
   q.setAttribute('aria-expanded', 'true');
@@ -279,7 +382,7 @@ function setActive(i) {
   list.children[active].scrollIntoView({ block: 'nearest' });
   q.setAttribute('aria-activedescendant', 'opt' + active);
 }
-const open = e => { closeList(); location.hash = `${e.d}/${e.p}`; };
+const open = e => { closeList(); const h = `#${e.d}/${e.p}`; if (location.hash === h) route(); else location.hash = h; };
 
 q.addEventListener('input', showList);
 q.addEventListener('focus', () => { if (q.value.trim() && q.value !== q.dataset.open) showList(); }); // not for the prompt already showing
@@ -293,8 +396,17 @@ list.addEventListener('mousedown', ev => ev.preventDefault()); // keep focus in 
 list.addEventListener('click', ev => { const li = ev.target.closest('li[data-i]'); if (li) open(matches[+li.dataset.i].e); });
 document.addEventListener('click', ev => { if (!ev.target.closest('.combo')) closeList(); });
 document.addEventListener('keydown', ev => {
-  if (ev.key === '/' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { ev.preventDefault(); q.focus(); q.select(); }
+  if (/INPUT|TEXTAREA/.test(document.activeElement.tagName) || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if (ev.key === '/') { ev.preventDefault(); q.focus(); q.select(); }
+  else if (ev.key === 'ArrowRight') go('next');
+  else if (ev.key === 'ArrowLeft') go('back');
 });
+// The way forward or back from here: the link the page shows for it. False when there's none.
+function go(way) {
+  const a = [...document.querySelectorAll(`.step[data-go="${way}"]`)].find(a => a.offsetParent && a.hasAttribute('href'));
+  if (a) location.hash = a.getAttribute('href');
+  return !!a;
+}
 
 // ---- copy ----
 let toastTimer = 0;
@@ -312,30 +424,57 @@ async function copy(text) {
 document.addEventListener('click', ev => { const b = ev.target.closest('[data-copy]'); if (b) copy(b.dataset.copy); });
 
 // ---- one prompt's answers ----
+// Answer files, kept for going back and loaded early for the next prompt. The newest days' can still change.
+const files = new Map(); // "date/p" -> promise
+function load(e) {
+  const k = `${e.d}/${e.p}`;
+  if (!files.has(k)) {
+    files.set(k, fetch(`data/${e.d}/p${e.p}.json`, { cache: e.d >= DAYS[DAYS.length - 2] ? 'no-cache' : 'default' }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }));
+    files.get(k).catch(() => files.delete(k));
+    if (files.size > 14) files.delete(files.keys().next().value);
+  }
+  return files.get(k);
+}
+// Where Next and Previous go from a prompt: through its dive, then on to the next dive; past the newest, back to the list.
+function around(e) {
+  const later = DAYS[DAYS.indexOf(e.d) + 1];
+  const next = e.p < 7 ? { e: promptAt(e.d, e.p + 1), label: 'Next prompt' } : later ? { e: promptAt(later, 1), label: 'Next dive' } : { label: 'All 7 prompts' };
+  const back = e.p > 1 ? { e: promptAt(e.d, e.p - 1), label: 'Previous' } : { label: 'All 7' };
+  for (const x of [next, back]) x.href = x.e ? `#${x.e.d}/${x.e.p}` : `#${e.d}`;
+  return { next, back };
+}
 async function render(entry) {
   current = null;
-  latest.hidden = true;
-  result.hidden = false;
-  result.innerHTML = '<p class="status">Loading answers…</p>';
+  const { next, back } = around(entry);
+  document.title = `${entry.t}: Krillion answers`;
+  result.innerHTML = `
+    <nav class="dive" aria-label="Prompts in this dive">
+      <a class="when" href="#${entry.d}">Dive #${entry.n}<small>${entry.d === todayET() ? 'Today' : dateText(entry.d, { weekday: 'short', month: 'short', day: 'numeric' })}</small></a>
+      <div class="tabs">${[1, 2, 3, 4, 5, 6, 7].map(p => `<a href="#${entry.d}/${p}" aria-label="Prompt ${p}: ${esc(promptAt(entry.d, p).t)}" title="${esc(promptAt(entry.d, p).t)}"${p === entry.p ? ' aria-current="page"' : ''}>${p}</a>`).join('')}</div>
+      <a class="step back" data-go="back" href="${back.href}" aria-label="${back.label}">‹ <span>${back.label}</span></a>
+      <a class="step go" data-go="next" href="${next.href}"${next.e ? ` title="${esc(next.e.t)}"` : ''}>${next.label} ›</a>
+    </nav>
+    <div class="head">
+      <h2 tabindex="-1">${esc(entry.t)}</h2>
+    </div>
+    <div id="sheet"><p class="status">Loading answers…</p></div>
+    <a class="upnext" href="${next.href}"><span><small>${next.label}</small><b>${next.e ? esc(next.e.t) : `Back to dive #${entry.n}`}</b></span><span aria-hidden="true">›</span></a>`;
+  result.querySelector('h2').focus({ preventScroll: true }); // out of the search box, so the arrow keys work
+  const box = $('sheet'), here = () => location.hash === `#${entry.d}/${entry.p}` && box.isConnected; // another prompt may be picked while this loads
   let data;
-  try {
-    const res = await fetch(`data/${entry.d}/p${entry.p}.json`);
-    if (!res.ok) throw new Error(res.status);
-    data = await res.json();
-  } catch {
-    result.innerHTML = `<p class="status">Couldn't load the answers for this prompt. Check your connection, then <button class="more" type="button" id="retry">Try again</button></p>`;
+  try { data = await load(entry); } catch {
+    if (!here()) return;
+    box.innerHTML = `<p class="status">Couldn't load the answers for this prompt. Check your connection, then <button class="more" type="button" id="retry">Try again</button></p>`;
     $('retry').onclick = () => render(entry);
     return;
   }
-  if (location.hash !== `#${entry.d}/${entry.p}`) return; // another prompt was picked while this loaded
+  if (!here()) return;
+  if (next.e) load(next.e).catch(() => {});
   current = { entry, tiers: data.tiers, keys: {}, shown: {}, filter: '' };
-  document.title = `${entry.t}: Krillion answers`;
   const gems = data.tiers.krillion;
 
-  result.innerHTML = `
-    <div class="head">
-      <h2>${esc(entry.t)}</h2>
-    </div>
+  box.innerHTML = `
+    ${entry.x ? '<p class="note">A partial list. Nobody saved the whole sheet for this dive, so rarer answers are missing.</p>' : ''}
     <div class="layout">
       <nav class="rail" aria-label="Jump to a tier">
         ${TIERS.map(t => `<a href="#${entry.d}/${entry.p}" data-jump="${t.id}" style="--t:var(--${t.id})" class="${data.tiers[t.id].length ? '' : 'empty'}">${icon(t, 36)}<span>${t.name}</span></a>`).join('')}
@@ -408,7 +547,7 @@ function applyFilter() {
   if (!current.filter) { v.textContent = ''; v.style.removeProperty('--t'); return; }
   const hit = tierOf(current.tiers, raw);
   if (hit) { v.style.setProperty('--t', `var(--${hit.tier.id})`); v.innerHTML = `<b>${esc(hit.answer)}</b> is <b>${hit.tier.name}</b>, worth ${hit.tier.score} points.`; }
-  else { v.style.removeProperty('--t'); v.textContent = 'Not on the sheet as typed. Partial matches show below.'; }
+  else { v.style.removeProperty('--t'); v.textContent = `Not on ${current.entry.x ? 'this partial list' : 'the sheet'} as typed. Partial matches show below.`; }
 }
 
 // ---- voice mode: say a prompt, it snaps to the closest one and opens it ----
@@ -418,74 +557,128 @@ let rec = null, listening = false;
 function setListening(on) {
   listening = on;
   mic.setAttribute('aria-pressed', String(on));
-  if (!on && rec) rec.stop();
+  if (!on && rec) { const r = rec; rec = null; r.stop(); }
 }
 function onSpoken(text) {
+  const said = `Heard <b>${esc(text)}</b>`, k = norm(text);
+  const way = /^(next|skip)( (prompt|question|one|dive))?$/.test(k) ? 'next' : /^(go )?(back|previous)( (prompt|question|one|dive))?$/.test(k) ? 'back' : '';
+  if (way && go(way)) { heard.innerHTML = said; return; }
   q.value = text;
-  const [best, next] = search(INDEX, text, 2);
-  // Sure enough to open: a good score that clearly beats the runner-up.
-  if (best && best.s >= 0.6 && (best.s >= 0.95 || !next || best.s - next.s >= 0.08)) {
-    heard.innerHTML = `Heard <b>${esc(text)}</b>`;
-    open(best.e);
-    q.value = best.e.t;
-  } else if (best) {
-    heard.innerHTML = `Heard <b>${esc(text)}</b>. Which one?`;
-    showList();
+  const found = search(INDEX, text), best = found[0];
+  if (!best) { heard.innerHTML = `${said}. No prompt close to that. Try again.`; return; }
+  // Sure enough to open: a good score with no other prompt close behind. Among near ties, today's prompt is the one meant.
+  const near = found.filter(r => best.s - r.s < (best.s >= 0.95 ? 0.001 : 0.08));
+  const pick = near.find(r => r.e.d === last) || best;
+  if (best.s >= 0.6 && (best.s >= 0.95 || pick.e.d === last || near.every(r => promptKey(r.e.t) === promptKey(pick.e.t)))) {
+    heard.innerHTML = said;
+    open(pick.e);
   } else {
-    heard.innerHTML = `Heard <b>${esc(text)}</b>. No prompt close to that. Try again.`;
+    heard.innerHTML = `${said}. Which one?`;
+    showList();
   }
 }
 mic.addEventListener('click', () => {
   if (!Speech) { heard.textContent = 'Voice mode needs Chrome, Edge or Safari.'; return; }
   if (listening) { setListening(false); heard.textContent = ''; return; }
-  rec = new Speech();
-  rec.lang = 'en-US';
-  rec.continuous = true;
-  rec.interimResults = true;
-  rec.onresult = ev => {
-    const r = ev.results[ev.results.length - 1], text = r[0].transcript.trim();
-    if (!text) return;
-    if (r.isFinal) onSpoken(text);
-    else { q.value = text; heard.innerHTML = `Listening: <b>${esc(text)}</b>`; }
+  const r = rec = new Speech(); // events of one that was switched off are ignored
+  r.lang = 'en-US';
+  r.continuous = true;
+  r.interimResults = true;
+  r.onresult = ev => {
+    if (rec !== r) return;
+    for (let i = ev.resultIndex || 0; i < ev.results.length; i++) { // one event can carry a finished phrase and the start of the next
+      const text = ev.results[i][0].transcript.trim();
+      if (!text) continue;
+      if (ev.results[i].isFinal) onSpoken(text);
+      else { q.value = text; heard.innerHTML = `Listening: <b>${esc(text)}</b>`; }
+    }
   };
-  rec.onerror = ev => {
-    if (ev.error === 'no-speech' || ev.error === 'aborted') return;
+  r.onerror = ev => {
+    if (rec !== r || ev.error === 'no-speech' || ev.error === 'aborted') return;
     heard.textContent = ev.error === 'not-allowed' || ev.error === 'service-not-allowed'
       ? 'The microphone is blocked. Allow it from the icon in the address bar, then try again.'
       : 'Voice stopped working. Click the mic to try again.';
     setListening(false);
   };
-  rec.onend = () => { if (listening) { try { rec.start(); } catch { setListening(false); } } }; // the browser stops after a pause; keep going until turned off
-  try { rec.start(); setListening(true); heard.textContent = 'Listening. Say the prompt.'; }
-  catch { heard.textContent = 'Could not start the microphone.'; }
+  r.onend = () => { if (rec === r) { try { r.start(); } catch { setListening(false); } } }; // the browser stops after a pause; keep going until turned off
+  try { r.start(); setListening(true); heard.textContent = 'Listening. Say the prompt, or “next”.'; }
+  catch { rec = null; heard.textContent = 'Could not start the microphone.'; }
 });
 
-// ---- routing: #<date>/<prompt> ----
+// ---- one dive's prompts, and the list of dives ----
+function showDay(d) {
+  const i = DAYS.indexOf(d), es = INDEX.filter(e => e.d === d), today = todayET();
+  const long = dateText(d, { weekday: 'long', month: 'long', day: 'numeric' });
+  $('dayName').textContent = d === today ? 'Today’s prompts' : d === last ? 'Latest prompts' : `Dive #${diveOf(d)}`;
+  $('dayInfo').textContent = d === today || d === last ? `Dive #${diveOf(d)}, ${long}` : long;
+  // A date with no answers sits between its neighbors.
+  const steps = { dayBack: i < 0 ? DAYS.filter(x => x < d).pop() : DAYS[i - 1], dayNext: i < 0 ? DAYS.find(x => x > d) : DAYS[i + 1] };
+  for (const [id, to] of Object.entries(steps)) {
+    const a = $(id);
+    a.dataset.go = id === 'dayBack' ? 'back' : 'next';
+    if (to) { a.href = `#${to}`; a.removeAttribute('aria-disabled'); } else { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); }
+  }
+  const late = $('late');
+  late.hidden = !!es.length && !(d === last && last < today);
+  late.textContent = es.length ? `Today’s dive (${shortDate(today)}) isn’t here yet. New ones show up shortly after midnight Eastern, and this page checks by itself.` : 'No source has the answers for this dive.';
+  $('picks').innerHTML = es.map(e => `<a class="pick" href="#${e.d}/${e.p}"><i>${e.p}</i>${esc(e.t)}<small>${e.g.length ? `Gem: ${esc(e.g.join(', '))}` : 'No gem'}</small></a>`).join('');
+}
+function showDives() {
+  const months = new Map();
+  for (const d of [...DAYS].reverse()) { const m = d.slice(0, 7); months.set(m, [...(months.get(m) || []), d]); }
+  $('dives').innerHTML = `<h2>All dives</h2>${[...months.values()].map(ds => `<h3>${dateText(ds[0], { month: 'long', year: 'numeric' })}</h3>
+    <ul>${ds.map(d => `<li><a href="#${d}"><b>#${diveOf(d)}</b><small>${dateText(d, { weekday: 'short', month: 'short', day: 'numeric' })}</small></a></li>`).join('')}</ul>`).join('')}`;
+}
+
+// ---- routing: #<date>/<prompt>, #<date>, #dives, #extension; anything else is the newest dive ----
 function route() {
-  const m = location.hash.match(/^#(\d{4}-\d\d-\d\d)\/([1-7])$/);
-  const entry = m && INDEX.find(e => e.d === m[1] && e.p === +m[2]);
-  if (entry) { q.value = q.dataset.open = entry.t; closeList(); render(entry); return; }
+  const h = location.hash.slice(1), m = h.match(/^(\d{4}-\d\d-\d\d)(?:\/([1-7]))?$/);
+  const entry = m && m[2] && promptAt(m[1], +m[2]);
+  const view = entry ? 'result' : h === 'dives' || h === 'extension' ? h : 'home';
+  document.body.dataset.view = view;
+  for (const v of ['home', 'result', 'dives', 'extension']) $(v).hidden = v !== view;
+  document.querySelectorAll('[data-nav]').forEach(a => (a.dataset.nav === view && (view !== 'home' || !m || m[1] === last) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  closeList();
+  q.value = q.dataset.open = entry ? entry.t : '';
+  scrollTo(0, 0);
+  if (entry) { render(entry); return; }
   current = null;
-  result.hidden = true;
-  latest.hidden = false;
-  document.title = 'Krillion Solver: every answer to every Krillion prompt';
+  document.title = TITLE;
+  if (view === 'dives') showDives();
+  if (view === 'home') showDay(m && m[1] >= '2026-07-16' && m[1] < last ? m[1] : last);
 }
 addEventListener('hashchange', route);
 
+// ---- start, and keep up with new dives ----
+async function loadIndex() {
+  const res = await fetch('data/index.json', { cache: 'no-cache' });
+  if (!res.ok) throw new Error(res.status);
+  INDEX = await res.json();
+  DAYS = [...new Set(INDEX.map(e => e.d))].sort();
+  last = DAYS[DAYS.length - 1];
+}
+// A page left open past midnight, or opened before today's dive is up: look again now and then, and when you come back to it.
+let checkedAt = Date.now();
+async function keepUp() {
+  if (document.hidden || !last || last >= todayET() || Date.now() - checkedAt < 60e3) return;
+  checkedAt = Date.now();
+  const had = last;
+  try { await loadIndex(); } catch { return; }
+  if (document.body.dataset.view === 'home') { const typed = q.value; if (!typed) route(); }
+  if (last > had) toast('The new dive is in.');
+}
+setInterval(keepUp, 60e3);
+document.addEventListener('visibilitychange', keepUp);
+
 (async () => {
-  try {
-    INDEX = await (await fetch('data/index.json')).json();
-  } catch {
+  try { await loadIndex(); } catch {
     result.hidden = false;
-    result.innerHTML = '<p class="status">Couldn\'t load the prompt list. Open this page from a web server, not as a file (see the README).</p>';
+    result.innerHTML = '<p class="status">Couldn\'t load the prompt list. Check your connection and reload. If you opened this page as a file, open it from a web server (see the README).</p>';
     return;
   }
-  const last = INDEX.reduce((m, e) => (e.d > m ? e.d : m), '');
-  const today = INDEX.filter(e => e.d === last);
-  $('picks').innerHTML = today.map(e => `<button type="button" class="pick" data-d="${e.d}" data-p="${e.p}">${esc(e.t)}<small>${e.g.length ? `Gem: ${esc(e.g.join(', '))}` : 'No gem'}</small></button>`).join('');
-  $('picks').addEventListener('click', ev => { const b = ev.target.closest('.pick'); if (b) location.hash = `${b.dataset.d}/${b.dataset.p}`; });
+  const typed = q.value; // typed while this loaded
   route();
-  if (q.value.trim() && !location.hash) showList();
+  if (typed.trim() && document.body.dataset.view === 'home') { q.value = typed; if (document.activeElement === q) showList(); }
 })();
 </script>
 </body>

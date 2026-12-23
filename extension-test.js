@@ -18,8 +18,47 @@
   line(`Krillion Solver auto answer test (${daily ? 'daily' : 'party'}), ${new Date().toLocaleTimeString()}`);
 
   if (daily) {
+    // A new daily dive: its prompts aren't in the list this page loaded.
+    const T = (o = {}) => ({ ...Object.fromEntries(KrMatch.TIERS.map(t => [t.id, []])), ...o });
+    const chipsNow = () => [...R().querySelectorAll('[data-a]')].map(b => b.dataset.a);
+    const shows = (a, ms = 6000) => waitFor(() => chipsNow().includes(a), ms);
+    const NEW = ['Name a zorble', 'Name something you quimp', 'Name a flavor of wuzzle', 'Name a pasta shape', 'Name an underwater blorp', 'Name a famous skronk', 'Name a tool for vexing'];
+    const day = NEW.map((t, i) => ({ t, tiers: T({ krillion: [`Gem ${i + 1}`], rare: [`Rare ${i + 1}`], plankton: [`Common ${i + 1}`] }) }));
+    day[1].tiers.rare = ['Aardvark thing', 'Mild thing', 'Popular thing'];
+    const entries = x => day.map((p, i) => ({ d: game.today, n: 1, p: i + 1, t: p.t, c: [1, 0, 1, 0, 0, 1], g: [`Gem ${i + 1}`], ...x }));
+    // The website is behind: today isn't on it at all. The game's own sheet is used, and the next prompt's is fetched early.
+    game.api = day;
+    await setPrompt(day[0].t, day[0]);
+    check("new daily prompt the website lacks: today's answers come from the game", await shows('Gem 1') && chipsNow().includes('Rare 1') && chipsNow().includes('Common 1'), chipsNow().join(', '));
+    check('the next prompt is fetched ahead', await waitFor(() => game.asked.includes('p2'), 3000), game.asked.join());
+    await setPrompt(`${day[1].t}?`, day[1]); // worded a little differently on screen
+    check('the next one shows too', await shows('Gem 2'), chipsNow().join(', '));
+    game.counts = { p3: { 'Popular thing': 900, 'Mild thing': 30 } }; day[2].tiers.rare = day[1].tiers.rare;
+    check("without the game's counts: in the sheet's order", chipsNow().slice(1, 4).join() === 'Aardvark thing,Mild thing,Popular thing', chipsNow().join(', '));
+    await setPrompt(day[3].t, day[3]);
+    check("a prompt asked on an earlier day gets today's answers", await shows('Gem 4') && !chipsNow().includes('Fusilli'), chipsNow().slice(0, 5).join(', '));
+    // The website has only a partial list for today: the game's whole one instead.
+    game.index = () => entries({ x: 1 }); game.site[`${game.today}/5`] = { t: day[4].t, tiers: T({ plankton: ['Common 5'] }) };
+    await setPrompt(day[4].t, day[4]);
+    check("today's partial list on the website is swapped for the game's", await shows('Gem 5'), chipsNow().join(', '));
+    // The website got today's whole list after this page loaded.
+    game.index = fresh => (fresh ? entries() : []); game.site[`${game.today}/6`] = { t: day[5].t, tiers: T({ krillion: ['Site Gem'] }) };
+    let had = game.asked.length;
+    await setPrompt(day[5].t, day[5]);
+    check('takes the newest list from the website, and leaves the game alone', await shows('Site Gem') && game.asked.length === had, `${chipsNow().join(', ')}; asked ${game.asked.slice(had).join()}`);
+    // The website's file won't load: the game's again.
+    game.site = {};
+    await setPrompt(day[6].t, day[6]);
+    check("today's file missing from the website: the game's sheet", await shows('Gem 7'), chipsNow().join(', '));
+    // Neither has it: says so, and doesn't call it a party prompt.
+    game.api = null;
+    await setPrompt('Name a zzyzx quux', { tiers: T() });
+    check('a prompt nobody has says there is no list', await waitFor(() => /No answer list for this prompt yet/.test(R().textContent), 6000));
+    const asked = game.asked.length; await setPrompt('Name a power tool');
+    check('an old prompt still opens its own list', await shows('Drill', 8000), `${chipsNow().length} answers, asked ${game.asked.slice(asked).join()}`);
+
     set('from', 0); set('to', 5); set('speed', 5); set('mistakes', true); set('auto', true);
-    for (const p of ['Name a power tool', 'Name a magazine', 'Name a country in Africa', 'Name a pasta shape']) {
+    for (const p of ['Name a magazine', 'Name a power tool', 'Name a country in Africa', 'Name a type of salt or sugar used in food']) {
       const n = game.log.length;
       await setPrompt(p);
       const t0 = performance.now();
@@ -114,13 +153,17 @@
     check('tries again after being turned down', retried, `${game.log.slice(n).length} tries`);
     turn('s1'); await wait(300);
 
-    // 5b. Your own answer counts as said only once the game accepts it.
+    // 5b. Your own answer counts as said once the game accepts it. One on the list that it turns down was said under another
+    // name, so it's crossed off too; one that isn't on the list is wrong.
     set('auto', false); turn('me');
     const saidRow = () => [...R().querySelectorAll('.said-row s')].map(s => s.textContent);
     const fresh = KrMatch.TIERS.flatMap(t => game.sheet.tiers[t.id] || []).filter(a => !game.used.has(KrMatch.norm(a)));
     const enter = v => { box.value = v; box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); };
     game.rejectNext = 1; enter(fresh[0]); await wait(400);
-    check('a turned-down answer is not hidden as already said', !saidRow().includes(fresh[0].toLowerCase()), `"${fresh[0]}"`);
+    const row = head => [...R().querySelectorAll('.said-row')].filter(p => p.textContent.startsWith(head)).flatMap(p => [...p.querySelectorAll('s')].map(s => s.textContent));
+    check('a turned-down answer from the list is crossed off, not called wrong', row('Already said').includes(fresh[0].toLowerCase()) && !row('Wrong').length, `"${fresh[0]}"`);
+    enter('not on any list'); await wait(400);
+    check('a turned-down answer that is on no list is wrong', row('Wrong').join() === 'not on any list', row('Wrong').join(', '));
     enter(fresh[1]); await wait(400);
     check('an accepted answer is hidden as already said', saidRow().includes(fresh[1].toLowerCase()), `"${fresh[1]}"`);
     turn('s1'); set('auto', true); await wait(300);
@@ -134,8 +177,9 @@
     turn('s1'); set('from', 0); set('to', 5); await wait(300);
 
     // 6. Pre-type: types an answer while someone else holds the puffer, swaps it when they say it, sends it fast on your turn.
+    // (On a prompt without long answers: those go as their first 2 words, see typeText.)
     set('pretype', true); set('mistakes', false); set('speed', 5);
-    turn('s1');
+    turn('s1'); await setPrompt('Name a pasta shape');
     const onSheet = v => !!v && KrMatch.TIERS.some(t => (game.sheet.tiers[t.id] || []).some(a => a.toLowerCase() === v));
     const settled = async () => { let last = '', since = performance.now(); return waitFor(() => { if (box.value !== last) { last = box.value; since = performance.now(); } return onSheet(box.value) && performance.now() - since > 600; }, 10000); };
     const pre1 = await settled() && box.value;
@@ -167,8 +211,11 @@
     sent = await waitFor(() => game.log.slice(k).some(l => l.ok), 10000) && game.log.slice(k).find(l => l.ok);
     check('your turn comes mid-pre-type: it finishes and sends it', !!sent && part.length >= 2 && sent.v.startsWith(part) && game.log.length === k + 1, sent ? `"${part}" became "${sent.v}"` : 'nothing sent');
     set('speed', 5); turn('s1'); pre = await settled() && box.value;
-    await setPrompt('Name a pasta shape');
+    await setPrompt('Name a magazine');
     check('a new question deletes the pre-typed answer at once', !!pre && await waitFor(() => !box.value, 1500), `"${pre}", box "${box.value}"`);
+    await waitFor(() => box.value.length >= 8, 8000); await setPrompt('Name a power tool'); // you start typing while it deletes its own text
+    await waitFor(() => box.value.length < 7, 3000); box.value = 'mine'; await wait(1000);
+    check('text you type while it deletes its own is left alone', box.value === 'mine', `"${box.value}"`);
     set('pretype', false); set('auto', false); await wait(300);
     box.value = 'my own text'; await setPrompt('Name a magazine'); await wait(1500);
     check('a new question leaves your own text alone', box.value === 'my own text', `"${box.value}"`);
@@ -284,8 +331,8 @@
     check('no list: guesses the closest daily list\'s most common answers first', guessed && tries.join() === flat(tools).slice(0, 2).join(), tries.join(', '));
     check('the guess list stays out of the panel', !R().querySelector('.c, .gem') && /party-only/i.test(R().querySelector('.meta').textContent), R().querySelector('.meta').textContent);
     await end();
-    const gWant = hit && [{ prompt: 'Name a mock power tool brand', answers: [{ answer: hit.v, tier: 'plankton' }] }];
-    check('contribute sends the accepted guess, nothing else from the guess list', game.posts.length === posts + 1 && JSON.stringify(game.posts[posts]) === JSON.stringify(gWant), JSON.stringify(game.posts.slice(posts)));
+    const gWant = hit && [{ prompt: 'Name a mock power tool brand', answers: [{ answer: tries[0], tier: 'wrong' }, { answer: hit.v, tier: 'plankton' }] }];
+    check('contribute sends the turned-down guess as wrong and the accepted one, nothing else from the guess list', game.posts.length === posts + 1 && JSON.stringify(game.posts[posts]) === JSON.stringify(gWant), JSON.stringify(game.posts.slice(posts)));
     set('contribute', false);
     // Guessing budget: 2 from each of the 3 close lists in order, all in one turn if need be, then it gives up; a turn that
     // ends early leaves the rest for the next one. An accepted answer on a close list (anyone's) locks guessing to that
@@ -373,8 +420,9 @@
     check('"Name a country starting with “B”": word list not used', !bTries.length && !wordsBox(), bTries.join(', '));
     await end();
     const okWords = game.log.slice(wLog).filter(l => l.ok).map(l => l.v);
-    const sentWords = game.posts.slice(wPosts).flatMap(p => p.flatMap(it => it.answers.map(a => a.answer)));
-    check('contribute: only the accepted word goes out', okWords.length === 1 && sentWords.join() === okWords.join(), sentWords.join(', '));
+    const wSent = game.posts.slice(wPosts).flatMap(p => p.flatMap(it => it.answers)), sentWords = wSent.filter(a => a.tier !== 'wrong').map(a => a.answer);
+    const wrongWords = wSent.filter(a => a.tier === 'wrong').map(a => a.answer);
+    check('contribute: the accepted word goes out with its tier, turned-down ones as wrong', okWords.length === 1 && sentWords.join() === okWords.join() && wrongWords.length > 0 && wrongWords.every(w => zz.includes(w)), `${sentWords.join(', ')}; wrong: ${wrongWords.join(', ')}`);
     set('contribute', false); set('auto', false);
     await setPrompt('Name an English word with bio in it'); await wait(1500);
     const ws = wordsBox(), chip = ws && ws.querySelector('.c'), w = chip && chip.textContent;

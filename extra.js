@@ -15,8 +15,8 @@ const TIER = TIERS.map(t => t.id).reverse();
 // pg_dump text format: tab-separated, \N is null, backslash escapes.
 const unesc = s => s === '\\N' ? null : s.replace(/\\(.)/g, (m, c) => ({ t: '\t', n: '\n', r: '\r' })[c] || c);
 
-function extra() {
-  const hasClassic = fs.existsSync(CLASSIC), hasDump = fs.existsSync(DUMP);
+function extra(dump = true) { // dump false: published data only
+  const hasClassic = fs.existsSync(CLASSIC), hasDump = dump && fs.existsSync(DUMP);
   if (!hasClassic && !hasDump) {
     console.log('No data/classic.json (node classic.js makes it) and no .cache/p0rt1k/krillion.sql: skipped extra prompts.');
     return;

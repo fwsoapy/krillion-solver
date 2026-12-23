@@ -1,73 +1,57 @@
 // Service worker: serves answer data to the panel and opens the panel from the toolbar icon.
-// Data comes from the copy bundled with the extension (data/, made by ../build.js). Days newer than that copy are fetched
-// from krillion.run, so the panel keeps working on new daily dives without rebuilding the extension.
-importScripts('match.js');
-const { TIERS } = KrMatch;
-const FIRST_DAY = '2026-07-16';
-const RETRY_MS = 10 * 60 * 1000; // wait before asking krillion.run again for a day it didn't have
+// Daily answers come from the website, which the update job refreshes every few hours, so new dives show up without
+// rebuilding the extension. A copy bundled with it (data/, made by ../build.js) is used for what hasn't changed since, and
+// when the website can't be reached. A day neither has yet: content.js asks the game itself (live.js).
+const SITE = 'https://fwsoapy.github.io/krillion-solver/data/';
+const INDEX_MS = 10 * 60e3, FRESH_MS = 60e3; // how long the website's prompt list is good for; the same when a prompt isn't on it
 // The collector's Apps Script web app URL (see collector/README.md). Empty: "Contribute answers" sends nothing.
 const CONTRIBUTE_URL = 'https://script.google.com/macros/s/AKfycbz0n0fWcs1GwbZi0MFAOv7ymTW-v5jEgY8n0lRvlymPF8ueUirg96Ecfdu8PsIxHpVE/exec';
 
-let bundled = null;           // index.json
-const fresh = new Map();      // date -> { entries, prompts } fetched from krillion.run
-const missed = new Map();     // date -> time it was missing
+const getJSON = async (url, opts) => { const r = await fetch(url, opts); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json(); };
+const mine = f => chrome.runtime.getURL(`data/${f}`);
 
-const addDays = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
-const todayET = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
-const diveOf = d => Math.round((Date.parse(d) - Date.parse(FIRST_DAY)) / 864e5) + 1;
-const getJSON = async url => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json(); };
-
-async function fetchDay(d) {
-  if (fresh.has(d)) return;
-  if (Date.now() - (missed.get(d) || 0) < RETRY_MS) return;
-  try {
-    const day = await getJSON(`https://krillion.run/data/answers/${d}.json`);
-    const prompts = day.prompts.map(p => ({ t: p.text, tiers: Object.fromEntries(TIERS.map(t => [t.id, p.tiers[t.id] || []])) }));
-    const entries = prompts.map((p, i) => ({ d, n: diveOf(d), p: i + 1, t: p.t, c: TIERS.map(t => p.tiers[t.id].length), g: p.tiers.krillion }));
-    fresh.set(d, { entries, prompts });
-  } catch {
-    missed.set(d, Date.now());
-  }
+let bundled = null, site = null, askedAt = 0, asking = null; // index.json: the extension's copy, the website's, when it was last asked, and a request under way
+async function index(fresh) {
+  bundled = bundled || await getJSON(mine('index.json')).catch(() => []);
+  if (Date.now() - askedAt > (fresh || !site ? FRESH_MS : INDEX_MS)) asking = asking || getJSON(`${SITE}index.json`, { cache: 'no-cache', signal: AbortSignal.timeout(10000) })
+    .then(j => { if (Array.isArray(j) && j.length && j.every(e => e && e.d && e.p && e.t)) site = j; }, () => {})
+    .finally(() => { askedAt = Date.now(); asking = null; });
+  if (asking) await asking;
+  const last = l => (l && l.length ? l[l.length - 1].d : '');
+  return last(site) >= last(bundled) && site ? site : bundled;
 }
 
-async function index() {
-  bundled = bundled || await getJSON(chrome.runtime.getURL('data/index.json'));
-  const last = bundled[bundled.length - 1].d, today = todayET();
-  const want = [];
-  for (let d = addDays(last, 1); d <= today && want.length < 14; d = addDays(d, 1)) want.push(d);
-  await Promise.all(want.map(fetchDay));
-  return bundled.concat(...want.filter(d => fresh.has(d)).map(d => fresh.get(d).entries));
-}
-
+// One prompt's answers: the bundled file when the website's has the same answers (its counts match), else the website's.
 async function prompt(d, p) {
-  if (fresh.has(d)) return fresh.get(d).prompts[p - 1];
-  return getJSON(chrome.runtime.getURL(`data/${d}/p${p}.json`));
+  await index(); // Chrome may have stopped this worker since the panel asked for the list
+  const at = l => (l || []).find(e => e.d === d && e.p === p), b = at(bundled), s = at(site);
+  const web = () => getJSON(`${SITE}${d}/p${p}.json`, { cache: 'no-cache', signal: AbortSignal.timeout(20000) }), own = () => getJSON(mine(`${d}/p${p}.json`));
+  return b && (!s || String(s.c) === String(b.c)) ? own().catch(web) : web().catch(own);
 }
 
 // The word list (data/words.txt) as one string. The panel asks once per page and keeps it.
 async function wordList() {
-  const r = await fetch(chrome.runtime.getURL('data/words.txt'));
+  const r = await fetch(mine('words.txt'));
   if (!r.ok) throw new Error(`words.txt: ${r.status}`);
   return r.text();
 }
 
 // Party prompts the archive lacks, with answers (data/party.json, made by ../party.js). The website's copy is refreshed
 // every few hours from the collector, so that comes first, at most every 6 hours; on any error the last list or the bundled copy.
-const PARTY_URL = 'https://fwsoapy.github.io/krillion-solver/data/party.json';
 let partyList = null, partyAt = 0;
 const party = async () => {
   if (partyList && Date.now() - partyAt < 6 * 3600e3) return partyList;
   partyAt = Date.now();
-  return partyList = await fetch(PARTY_URL, { cache: 'no-cache' }).then(r => r.ok ? r.json() : Promise.reject(new Error(`party.json: ${r.status}`)))
+  return partyList = await fetch(`${SITE}party.json`, { cache: 'no-cache' }).then(r => r.ok ? r.json() : Promise.reject(new Error(`party.json: ${r.status}`)))
     .then(j => Array.isArray(j) && j.length && j.every(p => p && typeof p.t === 'string') ? j : Promise.reject(new Error('bad party.json')))
-    .catch(() => partyList || getJSON(chrome.runtime.getURL('data/party.json')).catch(() => []));
+    .catch(() => partyList || getJSON(mine('party.json')).catch(() => []));
 };
 
 // Extra prompts bundled only in a local build (data/extra.json, made by ../extra.js). Missing: none.
 let extraList = null;
-const extra = async () => extraList = extraList || await getJSON(chrome.runtime.getURL('data/extra.json')).catch(() => []);
+const extra = async () => extraList = extraList || await getJSON(mine('extra.json')).catch(() => []);
 // Local build flags (data/local.json, from build.js). Missing: none.
-const local = () => getJSON(chrome.runtime.getURL('data/local.json')).catch(() => ({}));
+const local = () => getJSON(mine('local.json')).catch(() => ({}));
 
 // Sends { items: [{ prompt, answers: [{ answer, tier }] }] }. text/plain skips the CORS preflight Apps Script can't answer.
 async function contribute(items) {
@@ -80,7 +64,7 @@ async function contribute(items) {
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   // "sleep": the panel's timer while its tab is hidden (Chrome slows a hidden tab's own timers, not this worker's).
-  const job = msg.type === 'index' ? index() : msg.type === 'prompt' ? prompt(msg.d, msg.p)
+  const job = msg.type === 'index' ? index(msg.fresh) : msg.type === 'prompt' ? prompt(msg.d, msg.p)
     : msg.type === 'contribute' ? contribute(msg.items) : msg.type === 'words' ? wordList() : msg.type === 'party' ? party() : msg.type === 'extra' ? extra() : msg.type === 'local' ? local()
     : msg.type === 'sleep' ? new Promise(r => setTimeout(() => r(true), Math.min(Math.max(+msg.ms || 0, 0), 10000))) : null;
   if (!job) return false;
@@ -95,6 +79,6 @@ chrome.action.onClicked.addListener(async tab => {
   } catch {
     // Tab was open before the extension loaded: add the panel now.
     if (!SITES.test(tab.url || '')) return;
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['match.js', 'content.js'] });
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['match.js', 'live.js', 'content.js'] });
   }
 });
