@@ -134,6 +134,28 @@ ok('a changed sheet: the changes, and putting them back in', () => {
   assert.deepStrictEqual(movesBetween(was, was), {});
 });
 
+// Anyone can post to the collector, and auto answer types what it returns into public games.
+const collected = rows => { // collector/Code.gs's doGet over these sheet rows
+  const ctx = { ContentService: { createTextOutput: s => ({ setMimeType: () => s }), MimeType: {} },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheets: () => [{ getDataRange: () => ({ getValues: () => rows }) }] }) } };
+  return JSON.parse(require('vm').runInNewContext(fs.readFileSync(path.join(__dirname, 'collector', 'Code.gs'), 'utf8') + '\ndoGet()', ctx));
+};
+ok('collector: repeats in one request count once', () => {
+  const row = (ms, answer) => [new Date(ms), 'Name a drink', answer, 'plankton'];
+  assert.deepStrictEqual(collected([['time', 'prompt', 'answer', 'tier'], row(1, 'Tea'), row(2, 'tea'), ...Array.from({ length: 100 }, () => row(3, 'Junk'))]),
+    { 'Name a drink': ['Tea/P', 'Junk/P'] });
+});
+ok('party.js: rude collected answers are skipped', () => {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'party-'));
+  try {
+    for (const f of ['party.js', 'match.js', 'block.js']) fs.copyFileSync(path.join(__dirname, f), path.join(dir, f));
+    for (const d of ['data', 'collector']) fs.mkdirSync(path.join(dir, d));
+    fs.writeFileSync(path.join(dir, 'collector', 'sheet.json'), JSON.stringify({ 'Name a drink': ['holy shit/P', 'Tea/P', 'Basement brew/R'], 'Name a dance': ['Porn/K'] }));
+    require('child_process').execFileSync(process.execPath, [path.join(dir, 'party.js')]);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'data', 'party.json'), 'utf8')), [{ t: 'Name a drink', tiers: { rare: ['Basement brew'], plankton: ['Tea'] } }]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 // The download on the website has the extension's current code (node build.js --zip makes it).
 ok('krillion-solver-extension.zip is up to date', () => {
   const z = fs.readFileSync(path.join(__dirname, 'krillion-solver-extension.zip')), has = new Map();
