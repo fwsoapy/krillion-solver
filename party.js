@@ -2,12 +2,13 @@
 // node party.js --fetch first replaces collector/sheet.json with the collector's live copy (a GET to CONTRIBUTE_URL in
 // extension/sw.js). A failed fetch, a bad reply or one with over 10% fewer prompts keeps the old file and only warns.
 // collector/sheet.json: { prompt: ["answer/T"] } from the collector sheet, T = K D R S T P (krillion down to plankton),
-// or W: only ever turned down.
+// or W: only ever turned down. Anyone can add to that sheet, so its rude answers (block.js) are skipped.
 // collector/generated/*.json: { prompt: ["answer"] }, untiered, most common first.
 // Out: [{ t: prompt, tiers: { krillion: [...] }, more: [untiered answers not in any tier], wrong: [W answers, in no tier
 // or more] }], empty parts left out.
 const fs = require('fs'), path = require('path');
 const { TIERS, norm, promptKey } = require('./match.js');
+const { rude } = require('./block.js');
 const LETTER = { K: 'krillion', D: 'deepcut', R: 'rare', S: 'schooler', T: 'tooclever', P: 'plankton' };
 const dir = path.join(__dirname, 'collector'), gen = path.join(dir, 'generated');
 const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -44,7 +45,7 @@ function build() {
     for (const s of list) {
       const i = s.lastIndexOf('/'), a = s.slice(0, i).trim(), L = s.slice(i + 1).trim(), id = LETTER[L], k = norm(a);
       if (i >= 0 && k && L === 'W' && !p.wrong.has(k)) p.wrong.set(k, a);
-      if (i < 0 || !id || !k || p.seen.has(k)) continue;
+      if (i < 0 || !id || !k || p.seen.has(k) || rude(a)) continue;
       p.seen.add(k); (p.tiers[id] = p.tiers[id] || []).push(a);
     }
   }
